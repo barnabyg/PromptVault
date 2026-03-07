@@ -476,6 +476,33 @@ main {
 .form-field textarea { resize: vertical; min-height: 120px; }
 .form-field select option { background: var(--surface2); }
 
+/* ── Category checkbox list (modal) ── */
+.cat-checkbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px;
+  background: var(--surface2);
+}
+
+.cat-checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: var(--text);
+}
+
+.cat-checkbox-item:hover { background: var(--border); }
+.cat-checkbox-item input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+
 .drop-zone {
   border: 2px dashed var(--border);
   border-radius: 8px;

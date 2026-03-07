@@ -180,11 +180,13 @@
 
           <!-- Card body -->
           <div class="card-body">
-            <!-- Category badge -->
-            <template x-if="prompt.category_id">
-              <span class="cat-badge"
-                    :style="`background:${prompt.category_color || categoryColor(prompt.category_id)}`"
-                    x-text="prompt.category_name || categoryName(prompt.category_id)"></span>
+            <!-- Category badges -->
+            <template x-if="prompt.categories && prompt.categories.length > 0">
+              <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                <template x-for="cat in prompt.categories" :key="cat.id">
+                  <span class="cat-badge" :style="`background:${cat.color}`" x-text="cat.name"></span>
+                </template>
+              </div>
             </template>
 
             <!-- Prompt text -->
@@ -252,22 +254,28 @@
         <textarea x-model="modalText" placeholder="Enter your prompt…" rows="5"></textarea>
       </div>
 
-      <!-- Category -->
+      <!-- Categories (multi-select checkboxes) -->
       <div class="form-field">
-        <label>Category</label>
-        <select x-model="modalCategoryId">
-          <option value="">Uncategorised</option>
-          <template x-for="cat in categories" :key="cat.id">
-            <option :value="String(cat.id)" x-text="cat.name"></option>
-          </template>
-        </select>
+        <label>Categories</label>
+        <template x-if="categories.length > 0">
+          <div class="cat-checkbox-list">
+            <template x-for="cat in categories" :key="cat.id">
+              <label class="cat-checkbox-item">
+                <input type="checkbox" :checked="modalCategoryIds.includes(cat.id)"
+                       @change="toggleModalCategory(cat.id)">
+                <span class="cat-dot" :style="`background:${cat.color}`"></span>
+                <span x-text="cat.name"></span>
+              </label>
+            </template>
+          </div>
+        </template>
         <template x-if="!showNewCatInModal">
-          <button class="card-text-toggle" @click="showNewCatInModal=true" style="margin-top:4px;">
+          <button class="card-text-toggle" @click="showNewCatInModal=true" style="margin-top:6px;">
             + Create new category
           </button>
         </template>
         <template x-if="showNewCatInModal">
-          <div style="display:flex;gap:6px;margin-top:4px;">
+          <div style="display:flex;gap:6px;margin-top:6px;">
             <input type="text" x-model="newCatInModal" placeholder="New category name"
                    @keydown.enter="createCatInModal()" @keydown.escape="showNewCatInModal=false">
             <button class="btn btn-primary" style="white-space:nowrap;" @click="createCatInModal()">Add</button>

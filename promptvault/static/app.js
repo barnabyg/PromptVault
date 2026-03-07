@@ -20,7 +20,7 @@ function promptVault() {
     showModal: false,
     editingPrompt: null,    // null = add mode
     modalText: '',
-    modalCategoryId: '',
+    modalCategoryIds: [],   // array of selected category id ints
     modalImageFile: null,
     modalImageLabel: '',
     modalError: '',
@@ -194,8 +194,8 @@ function promptVault() {
     openAddModal() {
       this.editingPrompt = null;
       this.modalText = '';
-      this.modalCategoryId = this.activeFilter !== 'all' && this.activeFilter !== 'uncategorised'
-        ? String(this.activeFilter) : '';
+      this.modalCategoryIds = (this.activeFilter !== 'all' && this.activeFilter !== 'uncategorised')
+        ? [this.activeFilter] : [];
       this.modalImageFile = null;
       this.modalImageLabel = '';
       this.modalError = '';
@@ -207,13 +207,19 @@ function promptVault() {
     openEditModal(prompt) {
       this.editingPrompt = prompt;
       this.modalText = prompt.text;
-      this.modalCategoryId = prompt.category_id ? String(prompt.category_id) : '';
+      this.modalCategoryIds = (prompt.categories || []).map(c => c.id);
       this.modalImageFile = null;
       this.modalImageLabel = '';
       this.modalError = '';
       this.newCatInModal = '';
       this.showNewCatInModal = false;
       this.showModal = true;
+    },
+
+    toggleModalCategory(id) {
+      const idx = this.modalCategoryIds.indexOf(id);
+      if (idx === -1) this.modalCategoryIds.push(id);
+      else this.modalCategoryIds.splice(idx, 1);
     },
 
     closeModal() {
@@ -241,7 +247,7 @@ function promptVault() {
       if (!res.ok) { this.modalError = 'Category already exists.'; return; }
       const cat = await res.json();
       await this.loadCategories();
-      this.modalCategoryId = String(cat.id);
+      if (!this.modalCategoryIds.includes(cat.id)) this.modalCategoryIds.push(cat.id);
       this.newCatInModal = '';
       this.showNewCatInModal = false;
     },
@@ -251,21 +257,12 @@ function promptVault() {
       if (!this.modalText.trim()) { this.modalError = 'Prompt text is required.'; return; }
       this.modalLoading = true;
 
-      const fd = new FormData();
-      fd.append('text', this.modalText.trim());
-      if (this.modalCategoryId) fd.append('category_id', this.modalCategoryId);
-      if (this.modalImageFile) fd.append('image', this.modalImageFile);
-
       let res;
       if (this.editingPrompt) {
-        // update text/category
-        const body = { text: this.modalText.trim() };
-        if (this.modalCategoryId) body.category_id = parseInt(this.modalCategoryId);
-        else body.clear_category = true;
         res = await fetch(`/api/prompts/${this.editingPrompt.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ text: this.modalText.trim(), category_ids: this.modalCategoryIds }),
         });
         if (res.ok && this.modalImageFile) {
           const ifd = new FormData();
@@ -273,6 +270,10 @@ function promptVault() {
           await fetch(`/api/prompts/${this.editingPrompt.id}/image`, { method: 'PUT', body: ifd });
         }
       } else {
+        const fd = new FormData();
+        fd.append('text', this.modalText.trim());
+        for (const id of this.modalCategoryIds) fd.append('category_ids', id);
+        if (this.modalImageFile) fd.append('image', this.modalImageFile);
         res = await fetch('/api/prompts', { method: 'POST', body: fd });
       }
 

@@ -28,16 +28,16 @@ def list_categories():
     conn = get_db()
     rows = conn.execute("""
         SELECT c.id, c.name, c.color, c.sort_order,
-               COUNT(p.id) AS prompt_count
+               COUNT(pc.prompt_id) AS prompt_count
         FROM categories c
-        LEFT JOIN prompts p ON p.category_id = c.id
+        LEFT JOIN prompt_categories pc ON pc.category_id = c.id
         GROUP BY c.id
         ORDER BY c.sort_order, c.name COLLATE NOCASE
     """).fetchall()
-    # uncategorised count
-    unc = conn.execute(
-        "SELECT COUNT(*) FROM prompts WHERE category_id IS NULL"
-    ).fetchone()[0]
+    unc = conn.execute("""
+        SELECT COUNT(*) FROM prompts
+        WHERE id NOT IN (SELECT prompt_id FROM prompt_categories)
+    """).fetchone()[0]
     conn.close()
     return {
         "categories": [dict(r) for r in rows],
@@ -48,7 +48,6 @@ def list_categories():
 @router.post("", status_code=201)
 def create_category(body: CategoryCreate):
     conn = get_db()
-    # auto-assign colour from palette based on current count
     if body.color is None:
         count = conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0]
         color = PALETTE[count % len(PALETTE)]
@@ -108,7 +107,7 @@ def delete_category(cat_id: int):
     if not row:
         conn.close()
         raise HTTPException(404, "Category not found.")
-    conn.execute("UPDATE prompts SET category_id=NULL WHERE category_id=?", (cat_id,))
+    # prompt_categories rows are removed by ON DELETE CASCADE
     conn.execute("DELETE FROM categories WHERE id=?", (cat_id,))
     conn.commit()
     conn.close()

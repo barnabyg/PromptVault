@@ -1,5 +1,6 @@
-import os
+from collections import defaultdict
 from pathlib import Path
+from typing import List
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel
 from database import get_db, IMAGES_DIR
@@ -19,24 +20,52 @@ def _save_image(prompt_id: int, file: UploadFile) -> str:
         raise HTTPException(400, "Image exceeds 20 MB limit.")
     ext = EXT_MAP[file.content_type]
     filename = f"prompt_{prompt_id}{ext}"
-    path = IMAGES_DIR / filename
-    path.write_bytes(data)
+    (IMAGES_DIR / filename).write_bytes(data)
     return filename
 
 
 def _delete_image(image_path: str | None):
     if image_path:
-        target = IMAGES_DIR / image_path
-        target.unlink(missing_ok=True)
+        (IMAGES_DIR / image_path).unlink(missing_ok=True)
+
+
+def _attach_categories(conn, prompts: list[dict]) -> list[dict]:
+    """Fetch categories for a list of prompt dicts and attach them in-place."""
+    if not prompts:
+        return prompts
+    ids = [p["id"] for p in prompts]
+    placeholders = ",".join("?" * len(ids))
+    rows = conn.execute(
+        f"""SELECT pc.prompt_id, c.id, c.name, c.color
+            FROM prompt_categories pc
+            JOIN categories c ON c.id = pc.category_id
+            WHERE pc.prompt_id IN ({placeholders})
+            ORDER BY c.sort_order, c.name COLLATE NOCASE""",
+        ids,
+    ).fetchall()
+    cats_by_prompt: dict[int, list] = defaultdict(list)
+    for r in rows:
+        cats_by_prompt[r["prompt_id"]].append(
+            {"id": r["id"], "name": r["name"], "color": r["color"]}
+        )
+    for p in prompts:
+        p["categories"] = cats_by_prompt.get(p["id"], [])
+    return prompts
 
 
 def _row_to_dict(row) -> dict:
     d = dict(row)
-    if d.get("image_path"):
-        d["image_url"] = f"/images/{d['image_path']}"
-    else:
-        d["image_url"] = None
+    d["image_url"] = f"/images/{d['image_path']}" if d.get("image_path") else None
     return d
+
+
+def _set_categories(conn, prompt_id: int, category_ids: list[int]):
+    conn.execute("DELETE FROM prompt_categories WHERE prompt_id=?", (prompt_id,))
+    for cat_id in category_ids:
+        conn.execute(
+            "INSERT OR IGNORE INTO prompt_categories (prompt_id, category_id) VALUES (?, ?)",
+            (prompt_id, cat_id),
+        )
 
 
 @router.get("")
@@ -53,9 +82,11 @@ def list_prompts(
     params: list = []
 
     if uncategorised:
-        conditions.append("p.category_id IS NULL")
+        conditions.append("p.id NOT IN (SELECT prompt_id FROM prompt_categories)")
     elif category_id is not None:
-        conditions.append("p.category_id = ?")
+        conditions.append(
+            "p.id IN (SELECT prompt_id FROM prompt_categories WHERE category_id = ?)"
+        )
         params.append(category_id)
 
     if search:
@@ -64,86 +95,75 @@ def list_prompts(
 
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     offset = (page - 1) * per_page
+    order = {
+        "oldest": "p.created_at ASC",
+        "alpha": "p.text COLLATE NOCASE ASC",
+    }.get(sort, "p.created_at DESC")
 
     total = conn.execute(
         f"SELECT COUNT(*) FROM prompts p {where}", params
     ).fetchone()[0]
 
-    order = {
-        "oldest": "p.created_at ASC",
-        "alpha":  "p.text COLLATE NOCASE ASC",
-    }.get(sort, "p.created_at DESC")
-
     rows = conn.execute(
-        f"""
-        SELECT p.id, p.text, p.category_id, p.image_path, p.created_at, p.updated_at,
-               c.name AS category_name, c.color AS category_color
-        FROM prompts p
-        LEFT JOIN categories c ON c.id = p.category_id
-        {where}
-        ORDER BY {order}
-        LIMIT ? OFFSET ?
-        """,
+        f"""SELECT p.id, p.text, p.image_path, p.created_at, p.updated_at
+            FROM prompts p {where}
+            ORDER BY {order} LIMIT ? OFFSET ?""",
         params + [per_page, offset],
     ).fetchall()
+
+    prompts = [_row_to_dict(r) for r in rows]
+    _attach_categories(conn, prompts)
     conn.close()
 
-    return {
-        "total": total,
-        "page": page,
-        "per_page": per_page,
-        "prompts": [_row_to_dict(r) for r in rows],
-    }
+    return {"total": total, "page": page, "per_page": per_page, "prompts": prompts}
 
 
 @router.post("", status_code=201)
 async def create_prompt(
     text: str = Form(...),
-    category_id: int | None = Form(None),
+    category_ids: List[int] = Form(default=[]),
     image: UploadFile | None = File(None),
 ):
     if not text.strip():
         raise HTTPException(400, "Prompt text is required.")
     conn = get_db()
-    cur = conn.execute(
-        "INSERT INTO prompts (text, category_id) VALUES (?, ?)",
-        (text.strip(), category_id),
-    )
+    cur = conn.execute("INSERT INTO prompts (text) VALUES (?)", (text.strip(),))
     prompt_id = cur.lastrowid
-    image_path = None
+    if category_ids:
+        _set_categories(conn, prompt_id, category_ids)
     if image and image.filename:
         image_path = _save_image(prompt_id, image)
         conn.execute("UPDATE prompts SET image_path=? WHERE id=?", (image_path, prompt_id))
     conn.commit()
     row = conn.execute(
-        """SELECT p.*, c.name AS category_name, c.color AS category_color
-           FROM prompts p LEFT JOIN categories c ON c.id=p.category_id
-           WHERE p.id=?""",
+        "SELECT id, text, image_path, created_at, updated_at FROM prompts WHERE id=?",
         (prompt_id,),
     ).fetchone()
+    prompt = _row_to_dict(row)
+    _attach_categories(conn, [prompt])
     conn.close()
-    return _row_to_dict(row)
+    return prompt
 
 
 @router.get("/{prompt_id}")
 def get_prompt(prompt_id: int):
     conn = get_db()
     row = conn.execute(
-        """SELECT p.*, c.name AS category_name, c.color AS category_color
-           FROM prompts p LEFT JOIN categories c ON c.id=p.category_id
-           WHERE p.id=?""",
+        "SELECT id, text, image_path, created_at, updated_at FROM prompts WHERE id=?",
         (prompt_id,),
     ).fetchone()
-    conn.close()
     if not row:
+        conn.close()
         raise HTTPException(404, "Prompt not found.")
-    return _row_to_dict(row)
+    prompt = _row_to_dict(row)
+    _attach_categories(conn, [prompt])
+    conn.close()
+    return prompt
 
 
 class PromptUpdate(BaseModel):
     text: str | None = None
-    category_id: int | None = None
-    clear_category: bool = False
+    category_ids: list[int] | None = None  # None = don't change; [] = clear all
 
 
 @router.put("/{prompt_id}")
@@ -154,25 +174,21 @@ def update_prompt(prompt_id: int, body: PromptUpdate):
         conn.close()
         raise HTTPException(404, "Prompt not found.")
     text = body.text.strip() if body.text is not None else row["text"]
-    if body.clear_category:
-        category_id = None
-    elif body.category_id is not None:
-        category_id = body.category_id
-    else:
-        category_id = row["category_id"]
     conn.execute(
-        "UPDATE prompts SET text=?, category_id=?, updated_at=datetime('now') WHERE id=?",
-        (text, category_id, prompt_id),
+        "UPDATE prompts SET text=?, updated_at=datetime('now') WHERE id=?",
+        (text, prompt_id),
     )
+    if body.category_ids is not None:
+        _set_categories(conn, prompt_id, body.category_ids)
     conn.commit()
     updated = conn.execute(
-        """SELECT p.*, c.name AS category_name, c.color AS category_color
-           FROM prompts p LEFT JOIN categories c ON c.id=p.category_id
-           WHERE p.id=?""",
+        "SELECT id, text, image_path, created_at, updated_at FROM prompts WHERE id=?",
         (prompt_id,),
     ).fetchone()
+    prompt = _row_to_dict(updated)
+    _attach_categories(conn, [prompt])
     conn.close()
-    return _row_to_dict(updated)
+    return prompt
 
 
 @router.put("/{prompt_id}/image")
@@ -201,6 +217,7 @@ def delete_prompt(prompt_id: int):
         conn.close()
         raise HTTPException(404, "Prompt not found.")
     _delete_image(row["image_path"])
+    # prompt_categories rows removed by ON DELETE CASCADE
     conn.execute("DELETE FROM prompts WHERE id=?", (prompt_id,))
     conn.commit()
     conn.close()

@@ -27,14 +27,20 @@ def init_db():
         CREATE TABLE IF NOT EXISTS prompts (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
             text        TEXT NOT NULL,
-            category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
             image_path  TEXT,
             created_at  DATETIME NOT NULL DEFAULT (datetime('now')),
             updated_at  DATETIME NOT NULL DEFAULT (datetime('now'))
         );
 
-        CREATE INDEX IF NOT EXISTS idx_prompts_category ON prompts(category_id);
-        CREATE INDEX IF NOT EXISTS idx_prompts_created  ON prompts(created_at DESC);
+        CREATE TABLE IF NOT EXISTS prompt_categories (
+            prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
+            category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+            PRIMARY KEY (prompt_id, category_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_pc_prompt   ON prompt_categories(prompt_id);
+        CREATE INDEX IF NOT EXISTS idx_pc_category ON prompt_categories(category_id);
+        CREATE INDEX IF NOT EXISTS idx_prompts_created ON prompts(created_at DESC);
     """)
     conn.commit()
     conn.close()
