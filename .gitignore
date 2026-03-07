@@ -1,0 +1,12 @@
+# Local tooling
+.claude/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Runtime data
+promptvault/data/

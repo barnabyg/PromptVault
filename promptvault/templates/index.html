@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PromptVault</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body x-data="promptVault()" x-init="init()">
+
+<!-- ══ Header ══════════════════════════════════════════════════════════════ -->
+<header>
+  <h1>PromptVault</h1>
+
+  <div class="search-wrap">
+    <span class="search-icon">⌕</span>
+    <input type="text" placeholder="Search prompts…"
+           x-model="searchQuery" @input="onSearch()">
+    <button class="search-clear" x-show="searchQuery" @click="clearSearch()">✕</button>
+  </div>
+
+  <button class="btn btn-primary" @click="openAddModal()">+ Add Prompt</button>
+</header>
+
+<!-- ══ Body ════════════════════════════════════════════════════════════════ -->
+<div class="app-body">
+
+  <!-- ── Sidebar ─────────────────────────────────────────────────────────── -->
+  <aside>
+    <ul class="sidebar-list">
+
+      <!-- All -->
+      <li class="sidebar-item" :class="{ active: activeFilter === 'all' }" @click="setFilter('all')">
+        <span>📁</span>
+        <span>All</span>
+        <span class="count" x-text="totalCount()"></span>
+      </li>
+
+      <!-- Uncategorised -->
+      <li class="sidebar-item"
+          x-show="uncategorisedCount > 0"
+          :class="{ active: activeFilter === 'uncategorised' }"
+          @click="setFilter('uncategorised')">
+        <span>📂</span>
+        <span>Uncategorised</span>
+        <span class="count" x-text="uncategorisedCount"></span>
+      </li>
+
+      <!-- Categories -->
+      <template x-for="cat in categories" :key="cat.id">
+        <div>
+          <!-- Normal row -->
+          <template x-if="editingCatId !== cat.id && confirmDeleteCatId !== cat.id">
+            <li class="sidebar-item"
+                :class="{ active: activeFilter === cat.id }"
+                @click="setFilter(cat.id)">
+              <span class="cat-dot" :style="`background:${cat.color}`"></span>
+              <span x-text="cat.name" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;"></span>
+              <span class="count" x-text="cat.prompt_count"></span>
+              <span class="cat-controls" @click.stop>
+                <button class="cat-ctrl-btn" title="Rename / recolour" @click="startEditCat(cat)">✏</button>
+                <button class="cat-ctrl-btn del" title="Delete" @click="confirmDeleteCatId=cat.id;editingCatId=null">✕</button>
+              </span>
+            </li>
+          </template>
+
+          <!-- Inline rename form -->
+          <template x-if="editingCatId === cat.id">
+            <div class="cat-rename-row">
+              <input type="text" x-model="editingCatName"
+                     @keydown.enter="saveEditCat()"
+                     @keydown.escape="cancelEditCat()">
+              <div class="cat-rename-color-row">
+                <input type="color" x-model="editingCatColor" title="Category colour">
+                <span>Colour</span>
+              </div>
+              <div class="cat-rename-actions">
+                <button class="btn btn-ghost" style="padding:4px 8px;font-size:0.75rem;" @click="cancelEditCat()">Cancel</button>
+                <button class="btn btn-primary" style="padding:4px 8px;font-size:0.75rem;" @click="saveEditCat()">Save</button>
+              </div>
+            </div>
+          </template>
+
+          <!-- Delete confirmation -->
+          <template x-if="confirmDeleteCatId === cat.id">
+            <div class="cat-confirm-delete">
+              <p>Delete "<span x-text="cat.name"></span>"?</p>
+              <p style="font-size:0.72rem;">Prompts will become uncategorised.</p>
+              <div class="cat-confirm-btns">
+                <button class="btn btn-ghost" style="padding:4px 8px;font-size:0.75rem;" @click="confirmDeleteCatId=null">Cancel</button>
+                <button class="btn btn-danger" style="padding:4px 8px;font-size:0.75rem;" @click="deleteCategory(cat.id)">Delete</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+    </ul>
+
+    <!-- Add category footer -->
+    <div class="sidebar-footer">
+      <template x-if="!showAddCat">
+        <button class="add-cat-trigger" @click="showAddCat=true;$nextTick(()=>$refs.newCatInput.focus())">
+          + Add Category
+        </button>
+      </template>
+      <template x-if="showAddCat">
+        <div>
+          <div class="add-cat-form">
+            <input x-ref="newCatInput" type="text" placeholder="Category name"
+                   x-model="newCatName"
+                   @keydown.enter="addCategory()"
+                   @keydown.escape="showAddCat=false;newCatName='';addCatError=''">
+            <button class="btn btn-primary" style="padding:6px 10px;font-size:0.8rem;" @click="addCategory()">Add</button>
+          </div>
+          <p class="error-msg" x-show="addCatError" x-text="addCatError" style="margin-top:4px;"></p>
+        </div>
+      </template>
+    </div>
+  </aside>
+
+  <!-- ── Main grid ──────────────────────────────────────────────────────── -->
+  <main>
+
+    <!-- Empty states -->
+    <template x-if="!loading && prompts.length === 0 && totalCount() === 0">
+      <div class="empty-state">
+        <div class="icon">🖼️</div>
+        <h2>Your vault is empty</h2>
+        <p>Add your first prompt to get started. Paste in some text, attach a sample image, and build your library.</p>
+        <button class="btn btn-primary" @click="openAddModal()">+ Add your first prompt</button>
+      </div>
+    </template>
+
+    <template x-if="!loading && prompts.length === 0 && totalCount() > 0 && !searchQuery">
+      <div class="empty-state">
+        <div class="icon">📂</div>
+        <h2 x-text="`No prompts in ${activeFilter === 'uncategorised' ? 'Uncategorised' : categoryName(activeFilter)} yet`"></h2>
+        <p>Add one now, or switch to a different category.</p>
+        <button class="btn btn-primary" @click="openAddModal()">+ Add Prompt</button>
+      </div>
+    </template>
+
+    <template x-if="!loading && prompts.length === 0 && searchQuery">
+      <div class="empty-state">
+        <div class="icon">🔍</div>
+        <h2>No results</h2>
+        <p>No prompts matched "<span x-text="searchQuery"></span>". Try a different search or clear it.</p>
+        <button class="btn btn-ghost" @click="clearSearch()">Clear search</button>
+      </div>
+    </template>
+
+    <!-- Sort bar -->
+    <div class="sort-bar" x-show="prompts.length > 0 || !allLoaded">
+      <span>Sort:</span>
+      <button class="sort-btn" :class="{ active: sortOrder === 'newest' }" @click="setSort('newest')">Newest</button>
+      <button class="sort-btn" :class="{ active: sortOrder === 'oldest' }" @click="setSort('oldest')">Oldest</button>
+      <button class="sort-btn" :class="{ active: sortOrder === 'alpha' }" @click="setSort('alpha')">A–Z</button>
+    </div>
+
+    <!-- Prompt grid -->
+    <div class="grid">
+      <template x-for="prompt in prompts" :key="prompt.id">
+        <div class="card">
+
+          <!-- Image / placeholder -->
+          <template x-if="prompt.image_url">
+            <img class="card-img" :src="prompt.image_url" :alt="prompt.text.substring(0,60)"
+                 @click="openLightbox(prompt.image_url)" style="cursor:zoom-in;">
+          </template>
+          <template x-if="!prompt.image_url">
+            <label class="card-placeholder" :for="`img-upload-${prompt.id}`" title="Click to upload image">
+              <span>📷</span>
+              <span>Upload image</span>
+              <input type="file" :id="`img-upload-${prompt.id}`" accept="image/jpeg,image/png,image/webp"
+                     style="display:none" @change="uploadImage(prompt.id, $event)">
+            </label>
+          </template>
+
+          <!-- Card body -->
+          <div class="card-body">
+            <!-- Category badge -->
+            <template x-if="prompt.category_id">
+              <span class="cat-badge"
+                    :style="`background:${prompt.category_color || categoryColor(prompt.category_id)}`"
+                    x-text="prompt.category_name || categoryName(prompt.category_id)"></span>
+            </template>
+
+            <!-- Prompt text -->
+            <p class="card-text" :class="{ expanded: expandedCards[prompt.id] }"
+               x-text="prompt.text"></p>
+            <button class="card-text-toggle"
+                    @click="toggleExpand(prompt.id)"
+                    x-text="expandedCards[prompt.id] ? 'Show less' : 'Show more'"></button>
+          </div>
+
+          <!-- Actions -->
+          <div class="card-actions">
+
+            <!-- Copy -->
+            <button class="action-btn" :class="{ success: copySuccess[prompt.id] }"
+                    @click="copyPrompt(prompt)"
+                    :title="copySuccess[prompt.id] ? 'Copied!' : 'Copy prompt'">
+              <span x-text="copySuccess[prompt.id] ? '✓' : '⎘'"></span>
+            </button>
+
+            <!-- Edit -->
+            <button class="action-btn" @click="openEditModal(prompt)" title="Edit">✏️</button>
+
+            <!-- Replace image -->
+            <label class="action-btn" :for="`img-replace-${prompt.id}`" title="Upload / replace image" style="cursor:pointer;">
+              🖼
+              <input type="file" :id="`img-replace-${prompt.id}`" accept="image/jpeg,image/png,image/webp"
+                     style="display:none" @change="uploadImage(prompt.id, $event)">
+            </label>
+
+            <!-- Delete -->
+            <template x-if="!confirmDelete[prompt.id]">
+              <button class="action-btn danger" @click="askDelete(prompt.id)" title="Delete">🗑</button>
+            </template>
+            <template x-if="confirmDelete[prompt.id]">
+              <div class="confirm-row">
+                <span>Delete?</span>
+                <button class="action-btn danger" @click="confirmDeletePrompt(prompt.id)">Yes</button>
+                <button class="action-btn" @click="cancelDelete(prompt.id)">No</button>
+              </div>
+            </template>
+
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- Infinite scroll sentinel -->
+    <div id="sentinel" x-show="!allLoaded">
+      <span x-show="loading">Loading…</span>
+    </div>
+
+  </main>
+</div>
+
+<!-- ══ Add / Edit Modal ═════════════════════════════════════════════════════ -->
+<template x-if="showModal">
+  <div class="modal-backdrop" @click.self="closeModal()">
+    <div class="modal">
+      <h2 x-text="editingPrompt ? 'Edit Prompt' : 'Add Prompt'"></h2>
+
+      <!-- Prompt text -->
+      <div class="form-field">
+        <label>Prompt text *</label>
+        <textarea x-model="modalText" placeholder="Enter your prompt…" rows="5"></textarea>
+      </div>
+
+      <!-- Category -->
+      <div class="form-field">
+        <label>Category</label>
+        <select x-model="modalCategoryId">
+          <option value="">Uncategorised</option>
+          <template x-for="cat in categories" :key="cat.id">
+            <option :value="String(cat.id)" x-text="cat.name"></option>
+          </template>
+        </select>
+        <template x-if="!showNewCatInModal">
+          <button class="card-text-toggle" @click="showNewCatInModal=true" style="margin-top:4px;">
+            + Create new category
+          </button>
+        </template>
+        <template x-if="showNewCatInModal">
+          <div style="display:flex;gap:6px;margin-top:4px;">
+            <input type="text" x-model="newCatInModal" placeholder="New category name"
+                   @keydown.enter="createCatInModal()" @keydown.escape="showNewCatInModal=false">
+            <button class="btn btn-primary" style="white-space:nowrap;" @click="createCatInModal()">Add</button>
+          </div>
+        </template>
+      </div>
+
+      <!-- Image upload (add mode only, or if editing) -->
+      <div class="form-field">
+        <label x-text="editingPrompt && editingPrompt.image_url ? 'Replace image (optional)' : 'Sample image (optional)'"></label>
+        <div class="drop-zone" :class="{ 'has-file': modalImageLabel, 'over': false }"
+             @dragover.prevent @drop.prevent="onModalDrop($event)">
+          <template x-if="!modalImageLabel">
+            <span>Drag & drop an image here, or <label :for="'modal-file-input'" style="color:var(--accent);cursor:pointer;">browse</label></span>
+          </template>
+          <template x-if="modalImageLabel">
+            <span x-text="'✓ ' + modalImageLabel"></span>
+          </template>
+          <input type="file" id="modal-file-input" accept="image/jpeg,image/png,image/webp"
+                 style="display:none" @change="onModalFilePick($event)">
+        </div>
+        <template x-if="editingPrompt && editingPrompt.image_url">
+          <p style="font-size:0.75rem;color:var(--text-muted);">Current image will be replaced if you upload a new one.</p>
+        </template>
+      </div>
+
+      <p class="error-msg" x-show="modalError" x-text="modalError"></p>
+
+      <div class="modal-actions">
+        <button class="btn btn-ghost" @click="closeModal()">Cancel</button>
+        <button class="btn btn-primary" @click="saveModal()" :disabled="modalLoading">
+          <span x-text="modalLoading ? 'Saving…' : (editingPrompt ? 'Save changes' : 'Add prompt')"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ══ Lightbox ═════════════════════════════════════════════════════════════ -->
+<template x-if="lightboxUrl">
+  <div class="lightbox" @click="closeLightbox()">
+    <img :src="lightboxUrl" alt="Full size image">
+  </div>
+</template>
+
+<!-- ══ Toast ════════════════════════════════════════════════════════════════ -->
+<div class="toast" x-show="toastVisible" x-text="toastMsg"
+     x-transition:enter="transition ease-out duration-200"
+     x-transition:leave="transition ease-in duration-300"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
