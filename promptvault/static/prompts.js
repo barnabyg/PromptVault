@@ -1,6 +1,7 @@
 (function () {
   const api = window.promptVaultApi;
   const state = window.PromptVaultState;
+  const promptPreloadMargin = 200;
 
   window.PromptVaultPrompts = {
     buildParams(page) {
@@ -34,12 +35,14 @@
         this.allLoaded = false;
       }
       const requestedPage = this.page;
+      let loadedPromptCount = 0;
       this.loading = true;
 
       try {
         const data = await api.listPrompts(this.buildParams(requestedPage));
         if (requestVersion !== this.promptRequestVersion) return;
 
+        loadedPromptCount = data.prompts.length;
         if (reset) this.prompts = data.prompts;
         else this.prompts.push(...data.prompts);
         this.allLoaded = this.prompts.length >= data.total;
@@ -49,8 +52,33 @@
           this.showToast(error.message, true);
         }
       } finally {
-        if (requestVersion === this.promptRequestVersion) this.loading = false;
+        if (requestVersion === this.promptRequestVersion) {
+          this.loading = false;
+          if (loadedPromptCount > 0 && !this.allLoaded) {
+            this.schedulePromptFillCheck(requestVersion);
+          }
+        }
       }
+    },
+
+    schedulePromptFillCheck(requestVersion) {
+      this.$nextTick(() => {
+        if (
+          requestVersion !== this.promptRequestVersion
+          || this.loading
+          || this.allLoaded
+        ) return;
+
+        const sentinel = document.getElementById('sentinel');
+        const scrollContainer = sentinel ? sentinel.closest('main') : null;
+        if (!sentinel || !scrollContainer) return;
+
+        const sentinelRect = sentinel.getBoundingClientRect();
+        const containerRect = scrollContainer.getBoundingClientRect();
+        const isNearViewport = sentinelRect.top <= containerRect.bottom + promptPreloadMargin
+          && sentinelRect.bottom >= containerRect.top - promptPreloadMargin;
+        if (isNearViewport) this.loadPrompts(false);
+      });
     },
 
     resetAndLoad() {
@@ -71,9 +99,14 @@
     setupIntersectionObserver() {
       const sentinel = document.getElementById('sentinel');
       if (!sentinel) return;
+      const scrollContainer = sentinel.closest('main');
+      if (!scrollContainer) return;
       const observer = new IntersectionObserver(entries => {
         if (entries[0].isIntersecting) this.loadPrompts(false);
-      }, { rootMargin: '200px' });
+      }, {
+        root: scrollContainer,
+        rootMargin: `${promptPreloadMargin}px`,
+      });
       observer.observe(sentinel);
     },
 
