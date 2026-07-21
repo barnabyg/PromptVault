@@ -63,9 +63,24 @@ test('focused UI modules compose into the Alpine component', () => {
     'openEditModal',
     'saveModal',
     'importLibrary',
+    'reportExportStats',
   ]) {
     assert.equal(typeof component[method], 'function', method);
   }
+});
+
+test('library export reports loaded totals for the native image-inclusive download', () => {
+  const component = promptVault();
+  component.totalPromptCount = 12;
+  component.categories = [{}, {}, {}];
+
+  component.reportExportStats();
+
+  assert.equal(
+    component.toastMsg,
+    'Exporting 12 prompts and 3 categories, including associated images.',
+  );
+  assert.equal(component.toastError, false);
 });
 
 test('library import refreshes the vault and reports the merge result', async () => {

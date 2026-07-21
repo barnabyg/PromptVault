@@ -50,7 +50,7 @@ PromptVault is designed as a single-user local application and has no authentica
 2. Select **Add Prompt**, enter the prompt text, choose zero or more categories, and optionally attach an image.
 3. Use the card controls to copy or edit the prompt, replace its image, or delete it.
 4. Search within the active category, or switch to **All** to search the complete vault.
-5. Use **Export** to download prompts, categories, assignments, and images as one ZIP file. Use **Import** to merge an exported file into the current vault.
+5. Use **Export** to download prompts, categories, assignments, and images as one ZIP file. PromptVault reports the total prompts and categories before starting the download. Use **Import** to merge an exported file into the current vault.
 
 Deleting a category removes only that category and its assignments; it does not delete the prompts. Deleting a prompt also deletes its stored sample image.
 

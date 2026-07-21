@@ -190,6 +190,17 @@ def _build_manifest(conn) -> dict:
     }
 
 
+@router.get("/export/stats")
+def export_stats():
+    with database.get_db() as conn:
+        return {
+            "prompt_count": conn.execute("SELECT COUNT(*) FROM prompts").fetchone()[0],
+            "category_count": conn.execute(
+                "SELECT COUNT(*) FROM categories"
+            ).fetchone()[0],
+        }
+
+
 @router.get("/export")
 def export_library():
     with database.get_db() as conn:
@@ -210,7 +221,11 @@ def export_library():
     return Response(
         content=output.getvalue(),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-PromptVault-Prompt-Count": str(len(manifest["prompts"])),
+            "X-PromptVault-Category-Count": str(len(manifest["categories"])),
+        },
     )
 
 

@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -275,6 +276,17 @@ class CategoryApiTest(ApiTestCase):
 
 
 class ApplicationApiTest(ApiTestCase):
+    def test_index_disables_caching_and_versions_all_runtime_assets_together(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        html = response.body.decode()
+        self.assertNotIn("{{ asset_version }}", html)
+        versions = re.findall(r"/static/[^\"?]+\?v=([^\"]+)", html)
+        self.assertEqual(len(versions), 9)
+        self.assertEqual(len(set(versions)), 1)
+
     def test_image_constraints_are_exposed_to_the_browser(self):
         response = self.client.get("/api/config")
 
@@ -293,6 +305,21 @@ class ApplicationApiTest(ApiTestCase):
 
 
 class LibraryApiTest(ApiTestCase):
+    def test_export_stats_report_prompt_and_category_totals(self):
+        first_category = self.client.post(
+            "/api/categories", json_body={"name": "First"}
+        ).json()
+        self.client.post("/api/categories", json_body={"name": "Second"})
+        self.client.post(
+            "/api/prompts",
+            data={"text": "One prompt", "category_ids": [first_category["id"]]},
+        )
+
+        stats = self.client.get("/api/library/export/stats")
+
+        self.assertEqual(stats.status_code, 200)
+        self.assertEqual(stats.json(), {"prompt_count": 1, "category_count": 2})
+
     def test_export_can_restore_complete_library_into_empty_vault(self):
         landscapes = self.client.post(
             "/api/categories",
@@ -319,6 +346,8 @@ class LibraryApiTest(ApiTestCase):
 
         self.assertEqual(exported.status_code, 200)
         self.assertEqual(exported.headers["content-type"], "application/zip")
+        self.assertEqual(exported.headers["x-promptvault-prompt-count"], "1")
+        self.assertEqual(exported.headers["x-promptvault-category-count"], "2")
         with zipfile.ZipFile(io.BytesIO(exported.body)) as archive:
             manifest = json.loads(archive.read("library.json"))
             self.assertEqual(manifest["format"], "promptvault-library")

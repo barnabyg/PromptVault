@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PromptVault</title>
-  <link rel="stylesheet" href="/static/app.css">
-  <script defer src="/static/vendor/alpine-3.14.9.min.js"></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
+  <script defer src="/static/vendor/alpine-3.14.9.min.js?v={{ asset_version }}"></script>
 </head>
 <body x-data="promptVault()" x-init="init()">
 
@@ -21,10 +21,13 @@
   </div>
 
   <div class="header-actions">
-    <a class="btn btn-ghost" href="/api/library/export" download>Export</a>
+    <a class="btn btn-ghost" href="/api/library/export" download
+       @click="reportExportStats()">
+      <span>Export</span>
+    </a>
     <button class="btn btn-ghost" @click="$refs.libraryImport.click()"
-            :disabled="libraryImporting"
-            x-text="libraryImporting ? 'Importing…' : 'Import'">
+            :disabled="libraryImporting">
+      <span>Import</span>
     </button>
     <input x-ref="libraryImport" type="file" accept=".zip,application/zip"
            hidden @change="importLibrary($event)">
@@ -336,12 +339,12 @@
      x-transition:enter="transition ease-out duration-200"
      x-transition:leave="transition ease-in duration-300"></div>
 
-<script src="/static/api.js"></script>
-<script src="/static/state.js"></script>
-<script src="/static/categories.js"></script>
-<script src="/static/prompts.js"></script>
-<script src="/static/modal.js"></script>
-<script src="/static/library.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/api.js?v={{ asset_version }}"></script>
+<script src="/static/state.js?v={{ asset_version }}"></script>
+<script src="/static/categories.js?v={{ asset_version }}"></script>
+<script src="/static/prompts.js?v={{ asset_version }}"></script>
+<script src="/static/modal.js?v={{ asset_version }}"></script>
+<script src="/static/library.js?v={{ asset_version }}"></script>
+<script src="/static/app.js?v={{ asset_version }}"></script>
 </body>
 </html>

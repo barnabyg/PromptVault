@@ -15,6 +15,12 @@
   }
 
   window.PromptVaultLibrary = {
+    reportExportStats() {
+      this.showToast(
+        `Exporting ${countLabel(this.totalPromptCount, 'prompt')} and ${countLabel(this.categories.length, 'category', 'categories')}, including associated images.`,
+      );
+    },
+
     async importLibrary(event) {
       const input = event.target;
       const file = input.files[0];

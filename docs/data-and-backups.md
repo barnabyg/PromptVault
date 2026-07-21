@@ -4,7 +4,7 @@ PromptVault keeps all user-created content in the local `promptvault/data/` dire
 
 ## Portable library export
 
-Use **Export** in the PromptVault header to download the complete library as one ZIP file. The archive contains a versioned JSON manifest plus every stored sample image. It includes prompt text, timestamps, category names, colours and ordering, and all prompt-to-category assignments.
+Use **Export** in the PromptVault header to download the complete library as one ZIP file. Before the download starts, PromptVault reports the total prompts and categories being exported. The archive contains a versioned JSON manifest plus every stored sample image. It includes prompt text, timestamps, category names, colours and ordering, and all prompt-to-category assignments.
 
 Use **Import** to merge one of these archives into the current vault. Category names are matched after trimming and without regard to case; prompt text is matched exactly after trimming. Existing records and images are not overwritten. Missing assignments and images are added, so importing the same archive again does not create duplicates.
 
