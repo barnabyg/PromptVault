@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import io
 import json
 import re
@@ -12,6 +13,7 @@ from urllib.parse import urlencode
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = PROJECT_ROOT / "promptvault"
+EXPORT_FIXTURES = PROJECT_ROOT / "tests" / "fixtures" / "exports"
 sys.path.insert(0, str(APP_DIR))
 
 import database
@@ -305,6 +307,92 @@ class ApplicationApiTest(ApiTestCase):
 
 
 class LibraryApiTest(ApiTestCase):
+    def test_import_remains_compatible_with_published_v1_export(self):
+        fixture = (EXPORT_FIXTURES / "v1-library.zip").read_bytes()
+        self.assertEqual(
+            hashlib.sha256(fixture).hexdigest(),
+            "beef7a807b41134b1512a8b9e97660a12af187c2dee79aa595db73dd221b0ba0",
+        )
+
+        imported = self.client.post(
+            "/api/library/import",
+            files={
+                "library": (
+                    "v1-library.zip",
+                    fixture,
+                    "application/zip",
+                )
+            },
+        )
+
+        self.assertEqual(imported.status_code, 200, imported.body.decode())
+        self.assertEqual(
+            imported.json(),
+            {
+                "categories": {"imported": 2, "matched": 0},
+                "prompts": {"imported": 2, "matched": 0},
+                "images": {"imported": 1, "skipped": 0},
+                "assignments": {"imported": 3, "matched": 0},
+            },
+        )
+
+        categories = self.client.get("/api/categories").json()["categories"]
+        self.assertEqual(
+            [
+                (category["name"], category["color"], category["sort_order"])
+                for category in categories
+            ],
+            [
+                ("Legacy Art", "#123456", 2),
+                ("Reference", "#abcdef", 5),
+            ],
+        )
+
+        prompts = {
+            prompt["text"]: prompt
+            for prompt in self.client.get("/api/prompts").json()["prompts"]
+        }
+        self.assertEqual(
+            set(prompts),
+            {
+                "A v1 prompt with an image",
+                "A v1 prompt without an image",
+            },
+        )
+        self.assertEqual(
+            {
+                category["name"]
+                for category in prompts["A v1 prompt with an image"]["categories"]
+            },
+            {"Legacy Art", "Reference"},
+        )
+        self.assertEqual(
+            {
+                category["name"]
+                for category in prompts["A v1 prompt without an image"][
+                    "categories"
+                ]
+            },
+            {"Reference"},
+        )
+
+        image_url = prompts["A v1 prompt with an image"]["image_url"]
+        self.assertIsNotNone(image_url)
+
+        reexported = self.client.get("/api/library/export")
+        self.assertEqual(reexported.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(reexported.body)) as archive:
+            manifest = json.loads(archive.read("library.json"))
+            image_member = next(
+                prompt["image"]
+                for prompt in manifest["prompts"]
+                if prompt["text"] == "A v1 prompt with an image"
+            )
+            self.assertEqual(
+                archive.read(image_member),
+                b"published v1 image bytes\n",
+            )
+
     def test_export_stats_report_prompt_and_category_totals(self):
         first_category = self.client.post(
             "/api/categories", json_body={"name": "First"}

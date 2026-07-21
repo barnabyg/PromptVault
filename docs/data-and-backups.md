@@ -8,6 +8,8 @@ Use **Export** in the PromptVault header to download the complete library as one
 
 Use **Import** to merge one of these archives into the current vault. Category names are matched after trimming and without regard to case; prompt text is matched exactly after trimming. Existing records and images are not overwritten. Missing assignments and images are added, so importing the same archive again does not create duplicates.
 
+PromptVault retains import support for previously published export versions. The archive contract and its evolution rules are documented in [Export format](export-format.md).
+
 The portable export is suitable for backup and transfer. A filesystem backup remains useful when you need an exact copy of the underlying SQLite database and image directory.
 
 ## What to back up
