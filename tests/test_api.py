@@ -620,6 +620,63 @@ class LibraryApiTest(ApiTestCase):
             self.client.get("/api/categories").json()["categories"], []
         )
 
+    def test_import_rejects_corrupt_image_members_before_writing_data(self):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr(
+                "library.json",
+                json.dumps(
+                    {
+                        "format": "promptvault-library",
+                        "version": 1,
+                        "exported_at": "2026-07-21T12:00:00+00:00",
+                        "categories": [
+                            {
+                                "id": 10,
+                                "name": "Must not be imported",
+                                "color": "#123456",
+                                "sort_order": 0,
+                            }
+                        ],
+                        "prompts": [
+                            {
+                                "id": 20,
+                                "text": "Prompt with corrupt image",
+                                "image": "images/prompt.png",
+                                "created_at": "2026-07-21 12:00:00",
+                                "updated_at": "2026-07-21 12:00:00",
+                                "category_ids": [10],
+                            }
+                        ],
+                    }
+                ),
+            )
+            archive.writestr("images/prompt.png", b"image payload")
+        corrupt_archive = output.getvalue().replace(
+            b"image payload", b"IMAGE PAYLOAD", 1
+        )
+
+        rejected = self.client.post(
+            "/api/library/import",
+            files={
+                "library": (
+                    "corrupt-image.zip",
+                    corrupt_archive,
+                    "application/zip",
+                )
+            },
+        )
+
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(
+            rejected.json()["detail"],
+            "Import file contains a corrupt archive member.",
+        )
+        self.assertEqual(
+            self.client.get("/api/categories").json()["categories"], []
+        )
+        self.assertEqual(list(self.images_directory.iterdir()), [])
+
 
 class PromptApiTest(ApiTestCase):
     def test_oversized_replacement_preserves_the_existing_image(self):

@@ -75,9 +75,26 @@ def _invalid_manifest(error: Exception | None = None):
     raise exception from error
 
 
+def _corrupt_archive_member(error: Exception):
+    raise HTTPException(
+        400, "Import file contains a corrupt archive member."
+    ) from error
+
+
+def _verify_archive_member(archive: ZipFile, member_name: str) -> None:
+    try:
+        with archive.open(member_name) as member:
+            while member.read(1024 * 1024):
+                pass
+    except (BadZipFile, RuntimeError, NotImplementedError, OSError) as error:
+        _corrupt_archive_member(error)
+
+
 def _read_manifest(archive: ZipFile) -> dict:
     try:
         raw_manifest = json.loads(archive.read(MANIFEST_NAME))
+    except (BadZipFile, RuntimeError, NotImplementedError, OSError) as error:
+        _corrupt_archive_member(error)
     except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as error:
         _invalid_manifest(error)
 
@@ -124,6 +141,7 @@ def _read_manifest(archive: ZipFile) -> dict:
                 or archive.getinfo(prompt.image).file_size > MAX_IMAGE_BYTES
             ):
                 _invalid_manifest()
+            _verify_archive_member(archive, prompt.image)
 
     return manifest.model_dump()
 
