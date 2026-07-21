@@ -1,0 +1,46 @@
+# Data and backups
+
+PromptVault keeps all user-created content in the local `promptvault/data/` directory. This directory is created the first time the application starts and is intentionally ignored by Git.
+
+## What to back up
+
+Back up the entire data directory as one unit:
+
+```text
+promptvault/data/
+|-- promptvault.db
+`-- images/
+```
+
+The SQLite database contains prompt text, categories, image filenames, and timestamps. The `images` directory contains the uploaded files. A useful backup needs both.
+
+## Create a consistent backup
+
+1. Stop PromptVault so that no write is in progress.
+2. Copy the complete `promptvault/data/` directory to a dated backup location.
+3. Start PromptVault again.
+
+Stopping the application first ensures that the database and image directory represent the same point in time. Avoid copying only `promptvault.db`, because the restored records could then refer to missing images.
+
+## Restore or move a vault
+
+1. Stop PromptVault.
+2. If the target installation already has data, move its `promptvault/data/` directory aside rather than overwriting it immediately.
+3. Copy the backed-up `data` directory into `promptvault/`.
+4. Start PromptVault and check several prompts and images.
+5. Keep the previous directory until the restored vault has been verified.
+
+The application runs forward-compatible startup migrations when needed. Keep an untouched copy of an older vault until you have confirmed that it opens correctly with a newer version of PromptVault.
+
+## Deletion and recovery
+
+- Deleting a prompt removes its database record and its attached image file.
+- Replacing an image removes the previous image file.
+- Deleting a category removes its assignments but leaves the prompts and images intact.
+- PromptVault does not currently provide undo, history, or a recycle bin.
+
+Regular backups are therefore the recovery mechanism for accidental prompt or image deletion.
+
+## Privacy and exposure
+
+PromptVault does not send vault contents to a cloud service. It also has no authentication or access control, so run it on `127.0.0.1` and do not expose the server directly to an untrusted network.
