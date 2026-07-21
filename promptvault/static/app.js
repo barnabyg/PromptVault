@@ -38,10 +38,12 @@ function promptVault() {
 
     acceptedImageTypes: [],
     maxImageBytes: 0,
+    libraryImporting: false,
 
     ...window.PromptVaultCategories,
     ...window.PromptVaultPrompts,
     ...window.PromptVaultModal,
+    ...window.PromptVaultLibrary,
 
     async init() {
       try {

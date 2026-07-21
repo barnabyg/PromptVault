@@ -1,8 +1,10 @@
 import asyncio
+import io
 import json
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -16,9 +18,10 @@ import main
 
 
 class ApiResponse:
-    def __init__(self, status_code, body):
+    def __init__(self, status_code, body, headers=None):
         self.status_code = status_code
         self.body = body
+        self.headers = headers or {}
 
     def json(self):
         return json.loads(self.body)
@@ -111,17 +114,22 @@ class AsgiClient:
                 receive,
                 send,
             )
-            status = next(
-                message["status"]
+            response_start = next(
+                message
                 for message in messages
                 if message["type"] == "http.response.start"
             )
+            status = response_start["status"]
+            response_headers = {
+                key.decode("latin-1"): value.decode("latin-1")
+                for key, value in response_start.get("headers", [])
+            }
             response_body = b"".join(
                 message.get("body", b"")
                 for message in messages
                 if message["type"] == "http.response.body"
             )
-            return ApiResponse(status, response_body)
+            return ApiResponse(status, response_body, response_headers)
 
         return asyncio.run(invoke())
 
@@ -280,6 +288,284 @@ class ApplicationApiTest(ApiTestCase):
                 ],
                 "max_image_bytes": 20_971_520,
             },
+        )
+
+
+class LibraryApiTest(ApiTestCase):
+    def test_export_can_restore_complete_library_into_empty_vault(self):
+        landscapes = self.client.post(
+            "/api/categories",
+            json_body={
+                "name": "Landscapes",
+                "color": "#123456",
+                "sort_order": 4,
+            },
+        ).json()
+        favourites = self.client.post(
+            "/api/categories",
+            json_body={"name": "Favourites", "sort_order": 2},
+        ).json()
+        created = self.client.post(
+            "/api/prompts",
+            data={
+                "text": "A mountain at dawn",
+                "category_ids": [landscapes["id"], favourites["id"]],
+            },
+            files={"image": ("mountain.png", b"image bytes", "image/png")},
+        ).json()
+
+        exported = self.client.get("/api/library/export")
+
+        self.assertEqual(exported.status_code, 200)
+        self.assertEqual(exported.headers["content-type"], "application/zip")
+        with zipfile.ZipFile(io.BytesIO(exported.body)) as archive:
+            manifest = json.loads(archive.read("library.json"))
+            self.assertEqual(manifest["format"], "promptvault-library")
+            self.assertEqual(manifest["version"], 1)
+            self.assertEqual(
+                archive.read(manifest["prompts"][0]["image"]),
+                b"image bytes",
+            )
+
+        with database.get_db() as conn:
+            conn.execute("DELETE FROM prompts")
+            conn.execute("DELETE FROM categories")
+        (self.images_directory / created["image_path"]).unlink()
+
+        imported = self.client.post(
+            "/api/library/import",
+            files={
+                "library": (
+                    "promptvault-export.zip",
+                    exported.body,
+                    "application/zip",
+                )
+            },
+        )
+
+        self.assertEqual(imported.status_code, 200)
+        self.assertEqual(
+            imported.json(),
+            {
+                "categories": {"imported": 2, "matched": 0},
+                "prompts": {"imported": 1, "matched": 0},
+                "images": {"imported": 1, "skipped": 0},
+            },
+        )
+        restored_categories = self.client.get("/api/categories").json()[
+            "categories"
+        ]
+        restored_prompt = self.client.get("/api/prompts").json()["prompts"][0]
+        self.assertEqual(
+            [
+                (category["name"], category["color"], category["sort_order"])
+                for category in restored_categories
+            ],
+            [
+                ("Favourites", favourites["color"], 2),
+                ("Landscapes", "#123456", 4),
+            ],
+        )
+        self.assertEqual(restored_prompt["text"], "A mountain at dawn")
+        self.assertEqual(
+            {category["name"] for category in restored_prompt["categories"]},
+            {"Landscapes", "Favourites"},
+        )
+        self.assertEqual(
+            (self.images_directory / restored_prompt["image_path"]).read_bytes(),
+            b"image bytes",
+        )
+
+    def test_import_rejects_malformed_file_without_changing_library(self):
+        category = self.client.post(
+            "/api/categories", json_body={"name": "Keep me"}
+        ).json()
+        prompt = self.client.post(
+            "/api/prompts",
+            data={"text": "Keep this prompt", "category_ids": [category["id"]]},
+        ).json()
+
+        rejected = self.client.post(
+            "/api/library/import",
+            files={
+                "library": (
+                    "broken.zip",
+                    b"this is not a zip archive",
+                    "application/zip",
+                )
+            },
+        )
+
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(
+            rejected.json()["detail"],
+            "Import file must be a valid PromptVault export.",
+        )
+        categories = self.client.get("/api/categories").json()["categories"]
+        prompts = self.client.get("/api/prompts").json()["prompts"]
+        self.assertEqual([item["id"] for item in categories], [category["id"]])
+        self.assertEqual([item["id"] for item in prompts], [prompt["id"]])
+
+    def test_import_is_idempotent_and_merges_without_overwriting_matches(self):
+        source_category = self.client.post(
+            "/api/categories",
+            json_body={"name": "Landscapes", "color": "#111111"},
+        ).json()
+        source_prompt = self.client.post(
+            "/api/prompts",
+            data={
+                "text": "Same prompt",
+                "category_ids": [source_category["id"]],
+            },
+            files={"image": ("source.png", b"source image", "image/png")},
+        ).json()
+        exported = self.client.get("/api/library/export").body
+
+        with database.get_db() as conn:
+            conn.execute("DELETE FROM prompts")
+            conn.execute("DELETE FROM categories")
+        (self.images_directory / source_prompt["image_path"]).unlink()
+
+        target_category = self.client.post(
+            "/api/categories",
+            json_body={"name": "landscapes", "color": "#abcdef"},
+        ).json()
+        target_prompt = self.client.post(
+            "/api/prompts",
+            data={"text": "Same prompt"},
+            files={"image": ("target.webp", b"target image", "image/webp")},
+        ).json()
+
+        results = []
+        for _ in range(2):
+            response = self.client.post(
+                "/api/library/import",
+                files={
+                    "library": (
+                        "promptvault-export.zip",
+                        exported,
+                        "application/zip",
+                    )
+                },
+            )
+            self.assertEqual(response.status_code, 200)
+            results.append(response.json())
+
+        expected_result = {
+            "categories": {"imported": 0, "matched": 1},
+            "prompts": {"imported": 0, "matched": 1},
+            "images": {"imported": 0, "skipped": 1},
+        }
+        self.assertEqual(results, [expected_result, expected_result])
+
+        categories = self.client.get("/api/categories").json()["categories"]
+        prompts = self.client.get("/api/prompts").json()["prompts"]
+        self.assertEqual(len(categories), 1)
+        self.assertEqual(categories[0]["id"], target_category["id"])
+        self.assertEqual(categories[0]["color"], "#abcdef")
+        self.assertEqual(len(prompts), 1)
+        self.assertEqual(prompts[0]["id"], target_prompt["id"])
+        self.assertEqual(
+            [category["id"] for category in prompts[0]["categories"]],
+            [target_category["id"]],
+        )
+        self.assertEqual(
+            (self.images_directory / prompts[0]["image_path"]).read_bytes(),
+            b"target image",
+        )
+
+    def test_import_rejects_an_unsupported_manifest_before_writing_data(self):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr(
+                "library.json",
+                json.dumps(
+                    {
+                        "format": "some-other-library",
+                        "version": 99,
+                        "categories": [
+                            {
+                                "id": 1,
+                                "name": "Must not be imported",
+                                "color": "#123456",
+                                "sort_order": 0,
+                            }
+                        ],
+                        "prompts": [],
+                    }
+                ),
+            )
+
+        rejected = self.client.post(
+            "/api/library/import",
+            files={
+                "library": (
+                    "unsupported.zip",
+                    output.getvalue(),
+                    "application/zip",
+                )
+            },
+        )
+
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(
+            rejected.json()["detail"],
+            "Unsupported PromptVault export format or version.",
+        )
+        self.assertEqual(
+            self.client.get("/api/categories").json()["categories"], []
+        )
+
+    def test_import_validates_manifest_relationships_before_writing_data(self):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr(
+                "library.json",
+                json.dumps(
+                    {
+                        "format": "promptvault-library",
+                        "version": 1,
+                        "exported_at": "2026-07-21T12:00:00+00:00",
+                        "categories": [
+                            {
+                                "id": 10,
+                                "name": "Would otherwise be inserted",
+                                "color": "#123456",
+                                "sort_order": 0,
+                            }
+                        ],
+                        "prompts": [
+                            {
+                                "id": 20,
+                                "text": "References a missing category",
+                                "image": None,
+                                "created_at": "2026-07-21 12:00:00",
+                                "updated_at": "2026-07-21 12:00:00",
+                                "category_ids": [999],
+                            }
+                        ],
+                    }
+                ),
+            )
+
+        rejected = self.client.post(
+            "/api/library/import",
+            files={
+                "library": (
+                    "invalid-manifest.zip",
+                    output.getvalue(),
+                    "application/zip",
+                )
+            },
+        )
+
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(
+            rejected.json()["detail"],
+            "Import file contains an invalid PromptVault manifest.",
+        )
+        self.assertEqual(
+            self.client.get("/api/categories").json()["categories"], []
         )
 
 

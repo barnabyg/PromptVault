@@ -49,5 +49,13 @@
       });
     },
     deletePrompt: id => request(`/api/prompts/${id}`, { method: 'DELETE' }),
+    importLibrary: library => {
+      const libraryFormData = new FormData();
+      libraryFormData.append('library', library);
+      return request('/api/library/import', {
+        method: 'POST',
+        body: libraryFormData,
+      });
+    },
   };
 }());

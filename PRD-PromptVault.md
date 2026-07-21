@@ -225,6 +225,11 @@ The user can search across all prompt text using a search input. Search is case-
 ### FR-11: Delete a category
 The user can delete a category without deleting its prompts. The deleted category's assignments are removed; each affected prompt retains its other category assignments and becomes uncategorised only if none remain. A confirmation step is required.
 
+### FR-12: Export and re-import the prompt library
+The user can export the complete prompt library as one portable ZIP file containing a versioned manifest and all sample images. The manifest preserves prompt text and timestamps, category names, colours and ordering, and every prompt-to-category assignment.
+
+The user can import an exported archive into an empty or populated vault. Import matches categories by trimmed, case-insensitive name and prompts by trimmed, exact text. Matching records are preserved, missing category assignments and images are merged, and repeated imports do not create duplicate prompts or categories. Invalid or unsupported archives are rejected before the vault is changed, and a summary reports imported, matched, and skipped items.
+
 ---
 
 ## 5. UI/UX Principles
@@ -250,7 +255,6 @@ These are explicitly not part of the v1 build but are noted to inform architectu
 - **Prompt metadata** — fields for model used, sampler, CFG, steps, etc.
 - **ComfyUI integration** — ability to send a prompt directly to ComfyUI for generation, or auto-capture outputs.
 - **Bulk import** — parsing an existing text file of prompts into the database.
-- **Export** — JSON or CSV dump of the prompt library.
 - **Thumbnail generation** — server-side resizing for faster grid loading with large image collections.
 - **Drag-and-drop reordering** — manual sorting of prompts within a category.
 

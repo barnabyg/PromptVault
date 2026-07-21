@@ -21,8 +21,9 @@ window.promptVaultApi = {
   updatePrompt: async () => null,
   updateImage: async () => null,
   deletePrompt: async () => null,
+  importLibrary: async () => null,
 };
-for (const script of ['categories.js', 'prompts.js', 'modal.js', 'app.js']) {
+for (const script of ['categories.js', 'prompts.js', 'modal.js', 'library.js', 'app.js']) {
   vm.runInThisContext(fs.readFileSync(`promptvault/static/${script}`, 'utf8'));
 }
 
@@ -61,9 +62,45 @@ test('focused UI modules compose into the Alpine component', () => {
     'loadPrompts',
     'openEditModal',
     'saveModal',
+    'importLibrary',
   ]) {
     assert.equal(typeof component[method], 'function', method);
   }
+});
+
+test('library import refreshes the vault and reports the merge result', async () => {
+  const component = promptVault();
+  const selectedFile = { name: 'promptvault-export.zip' };
+  const input = { files: [selectedFile], value: 'selected' };
+  let receivedFile = null;
+  let categoryRefreshes = 0;
+  let promptRefreshes = 0;
+  window.promptVaultApi.importLibrary = async file => {
+    receivedFile = file;
+    return {
+      categories: { imported: 2, matched: 1 },
+      prompts: { imported: 3, matched: 4 },
+      images: { imported: 2, skipped: 1 },
+    };
+  };
+  component.loadCategories = async () => { categoryRefreshes += 1; };
+  component.loadPrompts = async reset => {
+    assert.equal(reset, true);
+    promptRefreshes += 1;
+  };
+
+  await component.importLibrary({ target: input });
+
+  assert.equal(receivedFile, selectedFile);
+  assert.equal(categoryRefreshes, 1);
+  assert.equal(promptRefreshes, 1);
+  assert.equal(
+    component.toastMsg,
+    'Imported 3 prompts, 2 categories, and 2 images; matched 4 prompts and 1 category; skipped 1 image.',
+  );
+  assert.equal(component.toastError, false);
+  assert.equal(component.libraryImporting, false);
+  assert.equal(input.value, '');
 });
 
 test('modal state resets between add and edit flows', () => {

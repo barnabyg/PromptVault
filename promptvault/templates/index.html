@@ -20,7 +20,16 @@
     <button class="search-clear" x-show="searchQuery" @click="clearSearch()">✕</button>
   </div>
 
-  <button class="btn btn-primary" @click="openAddModal()">+ Add Prompt</button>
+  <div class="header-actions">
+    <a class="btn btn-ghost" href="/api/library/export" download>Export</a>
+    <button class="btn btn-ghost" @click="$refs.libraryImport.click()"
+            :disabled="libraryImporting"
+            x-text="libraryImporting ? 'Importing…' : 'Import'">
+    </button>
+    <input x-ref="libraryImport" type="file" accept=".zip,application/zip"
+           hidden @change="importLibrary($event)">
+    <button class="btn btn-primary" @click="openAddModal()">+ Add Prompt</button>
+  </div>
 </header>
 
 <!-- ══ Body ════════════════════════════════════════════════════════════════ -->
@@ -332,6 +341,7 @@
 <script src="/static/categories.js"></script>
 <script src="/static/prompts.js"></script>
 <script src="/static/modal.js"></script>
+<script src="/static/library.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -9,6 +9,7 @@ PromptVault is a small, self-hosted library for keeping image-generation prompts
 - Assign a prompt to any number of colour-coded categories.
 - Filter by category or browse uncategorised prompts.
 - Reorder, rename, recolour, and delete categories.
+- Export the complete library to one portable file and merge it back without duplicates.
 - Browse larger collections with incremental loading.
 - Keep the application and its data local, with no account or cloud service required.
 
@@ -49,8 +50,11 @@ PromptVault is designed as a single-user local application and has no authentica
 2. Select **Add Prompt**, enter the prompt text, choose zero or more categories, and optionally attach an image.
 3. Use the card controls to copy or edit the prompt, replace its image, or delete it.
 4. Search within the active category, or switch to **All** to search the complete vault.
+5. Use **Export** to download prompts, categories, assignments, and images as one ZIP file. Use **Import** to merge an exported file into the current vault.
 
 Deleting a category removes only that category and its assignments; it does not delete the prompts. Deleting a prompt also deletes its stored sample image.
+
+Imports match categories by their trimmed, case-insensitive names and prompts by their trimmed, exact text. Matching records are preserved; missing category assignments and images are added without overwriting existing metadata or images. Importing the same export repeatedly therefore does not create duplicates.
 
 ## Data and backups
 
@@ -62,7 +66,7 @@ promptvault/data/
 `-- images/           # Uploaded sample images
 ```
 
-This directory is excluded from Git. To move, restore, or safely back up a vault, see [Data and backups](docs/data-and-backups.md).
+This directory is excluded from Git. The in-app export is the easiest portable backup. To create an exact filesystem-level backup or restore a complete data directory, see [Data and backups](docs/data-and-backups.md).
 
 ## API
 
@@ -71,7 +75,7 @@ With the application running, interactive API documentation is available at:
 - [Swagger UI](http://127.0.0.1:8080/docs)
 - [ReDoc](http://127.0.0.1:8080/redoc)
 
-The API covers prompt and category management under `/api`, while uploaded images are served from `/images`.
+The API covers prompt, category, and library export/import operations under `/api`, while uploaded images are served from `/images`.
 
 ## Tests
 

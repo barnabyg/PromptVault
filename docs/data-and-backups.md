@@ -2,6 +2,14 @@
 
 PromptVault keeps all user-created content in the local `promptvault/data/` directory. This directory is created the first time the application starts and is intentionally ignored by Git.
 
+## Portable library export
+
+Use **Export** in the PromptVault header to download the complete library as one ZIP file. The archive contains a versioned JSON manifest plus every stored sample image. It includes prompt text, timestamps, category names, colours and ordering, and all prompt-to-category assignments.
+
+Use **Import** to merge one of these archives into the current vault. Category names are matched after trimming and without regard to case; prompt text is matched exactly after trimming. Existing records and images are not overwritten. Missing assignments and images are added, so importing the same archive again does not create duplicates.
+
+The portable export is suitable for backup and transfer. A filesystem backup remains useful when you need an exact copy of the underlying SQLite database and image directory.
+
 ## What to back up
 
 Back up the entire data directory as one unit:

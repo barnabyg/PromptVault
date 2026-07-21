@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from pathlib import Path
 from database import init_db, IMAGES_DIR
 from image_store import ACCEPTED_CONTENT_TYPES, MAX_IMAGE_BYTES
-from routers import categories, prompts
+from routers import categories, library, prompts
 
 
 @asynccontextmanager
@@ -31,6 +31,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 # Routers
 app.include_router(categories.router)
 app.include_router(prompts.router)
+app.include_router(library.router)
 
 
 @app.get("/api/config")
