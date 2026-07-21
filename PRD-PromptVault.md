@@ -1,8 +1,8 @@
 # Product Requirements Document: PromptVault
 
-**Version:** 1.0  
-**Date:** 7 March 2026  
-**Author:** Barnaby / Claude (collaborative draft)  
+**Version:** 1.1
+**Date:** 21 July 2026
+**Author:** Barnaby / Claude (collaborative draft)
 **Status:** Draft
 
 ---
@@ -51,7 +51,6 @@ A growing collection of image generation prompts stored in a flat text file has 
 |--------|------|-------|
 | id | INTEGER (PK) | Auto-increment. |
 | text | TEXT | The full prompt string. Required. |
-| category_id | INTEGER (FK, nullable) | References categories.id. Null = uncategorised. |
 | image_path | TEXT (nullable) | Relative path to sample image file. Null = no image yet. |
 | created_at | DATETIME | Auto-set on creation. |
 | updated_at | DATETIME | Auto-set on creation and update. |
@@ -63,6 +62,15 @@ A growing collection of image generation prompts stored in a flat text file has 
 | id | INTEGER (PK) | Auto-increment. |
 | name | TEXT (unique) | Category display name. |
 | sort_order | INTEGER | For manual ordering of categories in the UI. |
+
+**prompt_categories**
+
+| Column | Type | Notes |
+|--------|------|-------|
+| prompt_id | INTEGER (FK) | References prompts.id. Deleted with the prompt. |
+| category_id | INTEGER (FK) | References categories.id. Deleted with the category. |
+
+`prompt_id` and `category_id` form a composite primary key. This junction table allows a prompt to belong to any number of categories. A prompt with no rows in `prompt_categories` is uncategorised.
 
 ### 2.3 Image Storage
 
@@ -76,16 +84,16 @@ A growing collection of image generation prompts stored in a flat text file has 
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | /api/prompts | List prompts. Supports query params: `category_id`, `search` (free-text), `page`, `per_page`. |
-| POST | /api/prompts | Create a prompt. Accepts multipart form: `text` (required), `category_id` (optional), `image` file (optional). |
+| GET | /api/prompts | List prompts with all assigned categories. Supports query params: `category_id`, `search` (free-text), `page`, `per_page`. A category filter matches any prompt assigned to that category. |
+| POST | /api/prompts | Create a prompt. Accepts multipart form: `text` (required), repeated `category_ids` (optional), `image` file (optional). |
 | GET | /api/prompts/{id} | Get single prompt with full detail. |
-| PUT | /api/prompts/{id} | Update prompt text and/or category assignment. |
+| PUT | /api/prompts/{id} | Update prompt text and/or category assignments. Accepts `category_ids` as an array. |
 | PUT | /api/prompts/{id}/image | Upload or replace sample image for an existing prompt. |
 | DELETE | /api/prompts/{id} | Delete prompt and its associated image file. |
 | GET | /api/categories | List all categories (ordered by sort_order). |
 | POST | /api/categories | Create a new category. |
 | PUT | /api/categories/{id} | Rename a category or update sort order. |
-| DELETE | /api/categories/{id} | Delete a category. Prompts in this category become uncategorised (category_id set to null). |
+| DELETE | /api/categories/{id} | Delete a category and its prompt-category links. Affected prompts retain any other categories and become uncategorised only if no assignments remain. |
 | GET | /images/{filename} | Static file serving for stored images. |
 
 ---
@@ -126,7 +134,7 @@ The UI uses a single-page layout with three zones:
 - "Uncategorised" pseudo-category shown if any prompts have no category assigned.
 - Clicking a category filters the grid. Active category is visually highlighted.
 - "+ Add Category" control at the bottom of the sidebar — inline text input, no modal needed.
-- Category count (number of prompts) displayed next to each category name.
+- Category count (number of prompts assigned to that category) displayed next to each category name. A prompt assigned to multiple categories contributes once to each relevant category count, while the "All" count remains the total number of distinct prompts.
 
 ### 3.3 Prompt Grid
 
@@ -136,17 +144,17 @@ The UI uses a single-page layout with three zones:
   - **Prompt text** (below image): Truncated to 2–3 lines with a "Show more" toggle to expand inline. When expanded, the card grows vertically to accommodate the full text — it does not open a modal.
   - **Action controls** (visible on card hover or always-visible via icon row):
     - **Copy** — copies full prompt text to clipboard. Visual confirmation (brief tooltip or icon change).
-    - **Edit** — opens an inline or modal edit form for prompt text and category.
+    - **Edit** — opens an inline or modal edit form for prompt text and categories.
     - **Upload/Replace image** — file picker or drag-and-drop zone.
     - **Delete** — with confirmation step.
-- Cards display a subtle **category badge** (small coloured label) so category context is visible even when viewing "All".
+- Cards display a subtle **category badge for each assigned category** (small coloured labels) so category context is visible even when viewing "All".
 
 ### 3.4 Add Prompt Flow
 
 Triggered by the "+ Add Prompt" button in the header. Opens a modal or slide-over panel with:
 
 - **Prompt text** — multi-line textarea. Required.
-- **Category** — dropdown selector populated with existing categories, plus an "Uncategorised" option. A small inline "create new category" option is available here so the user doesn't have to break flow.
+- **Categories** — multi-select checkbox list populated with existing categories. Selecting none leaves the prompt uncategorised. A small inline "create new category" option is available here so the user doesn't have to break flow.
 - **Sample image** — drag-and-drop zone or file picker. Optional. Can be added later.
 - **Save** button.
 
@@ -176,7 +184,7 @@ On save, the new prompt appears in the grid (at the top, most-recent-first order
 ## 4. Functional Requirements
 
 ### FR-01: Add a text prompt with no image
-The user can create a prompt by entering text only. The prompt is stored with a null image reference. In the grid, it appears with a placeholder image. A category can optionally be assigned at creation time.
+The user can create a prompt by entering text only. The prompt is stored with a null image reference. In the grid, it appears with a placeholder image. Zero or more categories can optionally be assigned at creation time.
 
 ### FR-02: Add a sample image to an existing prompt
 The user can click the upload control on any prompt card (or within the edit view) to attach or replace the sample image. Accepted formats: JPEG, PNG, WebP. The previous image (if any) is deleted from disk on replacement.
@@ -191,18 +199,19 @@ Categories can be created from two places:
 
 Category names must be unique (case-insensitive). Attempting to create a duplicate shows an inline validation error.
 
-### FR-05: Assign a prompt to a category
-Category assignment is available:
-- At prompt creation time (dropdown in the Add Prompt form).
+### FR-05: Assign a prompt to categories
+Category assignments are available:
+- At prompt creation time (multi-select list in the Add Prompt form).
 - At any later time via the Edit function on a prompt card.
-- A prompt can be reassigned to a different category or set to uncategorised at any time.
-- A prompt belongs to exactly one category (or none).
+- A prompt can belong to multiple categories simultaneously.
+- Assignments can be added or removed independently without affecting the prompt's other categories.
+- A prompt with no category assignments is uncategorised.
 
 ### FR-06: Browse prompts within a category
 Clicking a category in the sidebar filters the grid to show only prompts in that category. The grid is scrollable. The active category is visually indicated.
 
 ### FR-07: Edit a prompt
-The user can modify the prompt text and/or category assignment of any existing prompt. Edit is accessible from the card's action controls. Changes are persisted immediately on save.
+The user can modify the prompt text and/or category assignments of any existing prompt. Edit is accessible from the card's action controls. Changes are persisted immediately on save.
 
 ### FR-08: Delete a prompt
 The user can delete any prompt. A confirmation step is required ("Delete this prompt? This cannot be undone."). Deletion removes both the database record and the associated image file from disk.
@@ -214,7 +223,7 @@ A single-click copy action on each card copies the full prompt text to the syste
 The user can search across all prompt text using a search input. Search is case-insensitive substring matching. The search filter is combinable with category selection. Results update live as the user types.
 
 ### FR-11: Delete a category
-The user can delete a category. Prompts currently assigned to that category are reassigned to uncategorised (not deleted). A confirmation step is required.
+The user can delete a category without deleting its prompts. The deleted category's assignments are removed; each affected prompt retains its other category assignments and becomes uncategorised only if none remain. A confirmation step is required.
 
 ---
 
@@ -222,7 +231,7 @@ The user can delete a category. Prompts currently assigned to that category are 
 
 1. **Image-first:** The sample image is the primary visual element on each card. It should be large enough that the user can identify the style/content at a glance without clicking into a detail view.
 
-2. **Low friction:** Adding a prompt should take as few clicks as possible. The most common flow (paste prompt text, optionally assign category, save) should be achievable in under 5 seconds.
+2. **Low friction:** Adding a prompt should take as few clicks as possible. The most common flow (paste prompt text, optionally assign categories, save) should be achievable in under 5 seconds.
 
 3. **Progressive disclosure for text:** Prompt text is truncated by default. The full text is available on demand but doesn't clutter the grid view. This is important because many prompts are 100+ words.
 
