@@ -113,12 +113,10 @@ def _read_manifest(archive: ZipFile) -> dict:
 
     category_ids = [category.id for category in manifest.categories]
     prompt_ids = [prompt.id for prompt in manifest.prompts]
-    category_names = [category.name.casefold() for category in manifest.categories]
     image_members = [prompt.image for prompt in manifest.prompts if prompt.image]
     if (
         len(category_ids) != len(set(category_ids))
         or len(prompt_ids) != len(set(prompt_ids))
-        or len(category_names) != len(set(category_names))
         or len(image_members) != len(set(image_members))
     ):
         _invalid_manifest()

@@ -534,6 +534,51 @@ class LibraryApiTest(ApiTestCase):
         self.assertEqual(categories[0]["name"], "café")
         self.assertEqual(categories[0]["color"], "#abcdef")
 
+    def test_import_merges_unicode_equivalent_categories_from_one_export(self):
+        first_category = self.client.post(
+            "/api/categories", json_body={"name": "Straße"}
+        ).json()
+        second_category = self.client.post(
+            "/api/categories", json_body={"name": "STRASSE"}
+        ).json()
+        self.client.post(
+            "/api/prompts",
+            data={
+                "text": "Assigned to equivalent categories",
+                "category_ids": [first_category["id"], second_category["id"]],
+            },
+        )
+        exported = self.client.get("/api/library/export").body
+        with database.get_db() as conn:
+            conn.execute("DELETE FROM prompts")
+            conn.execute("DELETE FROM categories")
+
+        imported = self.client.post(
+            "/api/library/import",
+            files={
+                "library": (
+                    "promptvault-export.zip",
+                    exported,
+                    "application/zip",
+                )
+            },
+        )
+
+        self.assertEqual(imported.status_code, 200)
+        self.assertEqual(
+            imported.json()["categories"], {"imported": 1, "matched": 1}
+        )
+        self.assertEqual(
+            imported.json()["assignments"], {"imported": 1, "matched": 1}
+        )
+        categories = self.client.get("/api/categories").json()["categories"]
+        prompt = self.client.get("/api/prompts").json()["prompts"][0]
+        self.assertEqual([category["name"] for category in categories], ["Straße"])
+        self.assertEqual(
+            [category["id"] for category in prompt["categories"]],
+            [categories[0]["id"]],
+        )
+
     def test_import_rejects_an_unsupported_manifest_before_writing_data(self):
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w") as archive:
