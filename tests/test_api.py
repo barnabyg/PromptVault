@@ -15,6 +15,7 @@ sys.path.insert(0, str(APP_DIR))
 
 import database
 import main
+from routers import library as library_router
 
 
 class ApiResponse:
@@ -405,6 +406,26 @@ class LibraryApiTest(ApiTestCase):
         prompts = self.client.get("/api/prompts").json()["prompts"]
         self.assertEqual([item["id"] for item in categories], [category["id"]])
         self.assertEqual([item["id"] for item in prompts], [prompt["id"]])
+
+    def test_import_rejects_archives_over_the_configured_size_limit(self):
+        exported = self.client.get("/api/library/export").body
+
+        with patch.object(
+            library_router, "MAX_ARCHIVE_BYTES", len(exported) - 1
+        ):
+            rejected = self.client.post(
+                "/api/library/import",
+                files={
+                    "library": (
+                        "too-large.zip",
+                        exported,
+                        "application/zip",
+                    )
+                },
+            )
+
+        self.assertEqual(rejected.status_code, 413)
+        self.assertEqual(rejected.json()["detail"], "Import file is too large.")
 
     def test_import_is_idempotent_and_merges_without_overwriting_matches(self):
         source_category = self.client.post(

@@ -20,6 +20,10 @@ MANIFEST_NAME = "library.json"
 FORMAT_NAME = "promptvault-library"
 FORMAT_VERSION = 1
 VALID_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_EXPANDED_BYTES = 20 * 1024 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 100_001
+MAX_MANIFEST_BYTES = 5 * 1024 * 1024
 
 
 class LibraryCategory(BaseModel):
@@ -205,16 +209,35 @@ def _store_imported_image(prompt_id: int, member_name: str, data: bytes) -> str:
 
 @router.post("/import")
 def import_library(library: UploadFile = File(...)):
-    archive_bytes = library.file.read()
     stored_images: list[str] = []
+    library.file.seek(0, 2)
+    archive_size = library.file.tell()
+    library.file.seek(0)
+    if archive_size > MAX_ARCHIVE_BYTES:
+        raise HTTPException(413, "Import file is too large.")
+
     try:
-        archive = ZipFile(io.BytesIO(archive_bytes))
+        archive = ZipFile(library.file)
     except BadZipFile as error:
         raise HTTPException(
             400, "Import file must be a valid PromptVault export."
         ) from error
 
     with archive:
+        archive_members = archive.infolist()
+        if (
+            len(archive_members) > MAX_ARCHIVE_MEMBERS
+            or sum(member.file_size for member in archive_members)
+            > MAX_EXPANDED_BYTES
+        ):
+            raise HTTPException(413, "Import archive expands beyond safe limits.")
+        try:
+            manifest_size = archive.getinfo(MANIFEST_NAME).file_size
+        except KeyError as error:
+            _invalid_manifest(error)
+        if manifest_size > MAX_MANIFEST_BYTES:
+            raise HTTPException(413, "Import manifest is too large.")
+
         manifest = _read_manifest(archive)
         categories_imported = 0
         categories_matched = 0
