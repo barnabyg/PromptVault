@@ -4,7 +4,14 @@ Thanks for helping improve PromptVault. This guide covers the local workflow; pr
 
 ## Set up the project
 
-Follow the [README quick start](README.md#quick-start) to create a virtual environment and install the Python dependencies. Start the app, then confirm it loads at `http://127.0.0.1:8080` before making changes.
+Follow the [README quick start](README.md#quick-start) to create a virtual environment. Contributors should install the development dependencies and browser runtime:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m playwright install chromium
+```
+
+Start the app, then confirm it loads at `http://127.0.0.1:8080` before making changes.
 
 The frontend is plain HTML, CSS, and JavaScript. Its Alpine.js runtime is vendored in the repository, so there is no package installation or bundling step.
 
@@ -27,7 +34,17 @@ node --test tests/frontend.test.js
 
 Use `.venv/bin/python` in the first command on macOS or Linux.
 
+Changes affecting export, import, images, startup, storage, or frontend asset loading must also run the browser-level backup-and-restore journey:
+
+```powershell
+.\.venv\Scripts\python.exe tests\e2e\test_backup_restore.py -v
+```
+
+Use `.venv/bin/python tests/e2e/test_backup_restore.py -v` on macOS or Linux. The test starts an isolated PromptVault instance with no data directory and drives export, deletion, and import through a real browser.
+
 For user-interface changes, also exercise the affected flow in the browser. Check a narrow viewport as well as desktop width, and verify empty, loading, success, and error states where relevant.
+
+For asynchronous operations, verify that progress is visible and failures remain actionable; a console error or silent no-op is not acceptable user feedback.
 
 ## Project conventions
 

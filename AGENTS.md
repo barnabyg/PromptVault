@@ -22,3 +22,11 @@ PromptVault export ZIPs are persistent user backups and must be treated as a pub
 - Maintain immutable, synthetic export fixtures for every released version under `tests/fixtures/exports/`.
 - Compatibility tests must import those stored fixtures through the public API. Do not generate fixtures with the current exporter during a test, because the exporter and importer could break together while the test still passes.
 - Update `docs/export-format.md` and the compatibility fixtures whenever a new format version is introduced.
+
+## Clean installation and critical workflows
+
+- `promptvault/data/` is intentionally excluded from Git. The application must start from a clean checkout and create its database and image directory automatically.
+- Changes to startup or storage initialisation must run the clean-start test in `tests/test_startup.py`.
+- Export and import form a critical backup-and-restore workflow. Changes affecting its UI, API, archive format, images, or runtime asset loading must run `tests/e2e/test_backup_restore.py` through a real browser.
+- Critical asynchronous operations must provide visible progress and actionable error feedback. Do not rely on developer-console errors or silent failures.
+- Runtime frontend assets must remain one coherent version as described in `docs/adr/0001-serve-runtime-assets-as-a-coherent-version.md`.
