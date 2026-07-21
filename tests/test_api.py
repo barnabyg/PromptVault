@@ -495,6 +495,37 @@ class LibraryApiTest(ApiTestCase):
             b"target image",
         )
 
+    def test_import_matches_category_names_with_unicode_case_folding(self):
+        source_category = self.client.post(
+            "/api/categories", json_body={"name": "CAFÉ"}
+        ).json()
+        exported = self.client.get("/api/library/export").body
+        self.client.delete(f"/api/categories/{source_category['id']}")
+        target_category = self.client.post(
+            "/api/categories", json_body={"name": "café", "color": "#abcdef"}
+        ).json()
+
+        imported = self.client.post(
+            "/api/library/import",
+            files={
+                "library": (
+                    "promptvault-export.zip",
+                    exported,
+                    "application/zip",
+                )
+            },
+        )
+
+        self.assertEqual(imported.status_code, 200)
+        self.assertEqual(
+            imported.json()["categories"], {"imported": 0, "matched": 1}
+        )
+        categories = self.client.get("/api/categories").json()["categories"]
+        self.assertEqual(len(categories), 1)
+        self.assertEqual(categories[0]["id"], target_category["id"])
+        self.assertEqual(categories[0]["name"], "café")
+        self.assertEqual(categories[0]["color"], "#abcdef")
+
     def test_import_rejects_an_unsupported_manifest_before_writing_data(self):
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w") as archive:

@@ -249,13 +249,18 @@ def import_library(library: UploadFile = File(...)):
         try:
             with database.get_db() as conn:
                 category_ids: dict[int, int] = {}
+                existing_categories: dict[str, int] = {}
+                for row in conn.execute(
+                    "SELECT id, name FROM categories ORDER BY id"
+                ):
+                    existing_categories.setdefault(
+                        row["name"].strip().casefold(), row["id"]
+                    )
+
                 for category in manifest["categories"]:
-                    existing = conn.execute(
-                        "SELECT id FROM categories WHERE name = ? COLLATE NOCASE",
-                        (category["name"].strip(),),
-                    ).fetchone()
-                    if existing:
-                        category_id = existing["id"]
+                    category_key = category["name"].strip().casefold()
+                    if category_key in existing_categories:
+                        category_id = existing_categories[category_key]
                         categories_matched += 1
                     else:
                         cursor = conn.execute(
@@ -268,6 +273,7 @@ def import_library(library: UploadFile = File(...)):
                             ),
                         )
                         category_id = cursor.lastrowid
+                        existing_categories[category_key] = category_id
                         categories_imported += 1
                     category_ids[category["id"]] = category_id
 
