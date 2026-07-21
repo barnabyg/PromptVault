@@ -351,6 +351,7 @@ class LibraryApiTest(ApiTestCase):
                 "categories": {"imported": 2, "matched": 0},
                 "prompts": {"imported": 1, "matched": 0},
                 "images": {"imported": 1, "skipped": 0},
+                "assignments": {"imported": 2, "matched": 0},
             },
         )
         restored_categories = self.client.get("/api/categories").json()[
@@ -472,12 +473,19 @@ class LibraryApiTest(ApiTestCase):
             self.assertEqual(response.status_code, 200)
             results.append(response.json())
 
-        expected_result = {
+        first_result = {
             "categories": {"imported": 0, "matched": 1},
             "prompts": {"imported": 0, "matched": 1},
             "images": {"imported": 0, "skipped": 1},
+            "assignments": {"imported": 1, "matched": 0},
         }
-        self.assertEqual(results, [expected_result, expected_result])
+        second_result = {
+            "categories": {"imported": 0, "matched": 1},
+            "prompts": {"imported": 0, "matched": 1},
+            "images": {"imported": 0, "skipped": 1},
+            "assignments": {"imported": 0, "matched": 1},
+        }
+        self.assertEqual(results, [first_result, second_result])
 
         categories = self.client.get("/api/categories").json()["categories"]
         prompts = self.client.get("/api/prompts").json()["prompts"]

@@ -81,6 +81,7 @@ test('library import refreshes the vault and reports the merge result', async ()
       categories: { imported: 2, matched: 1 },
       prompts: { imported: 3, matched: 4 },
       images: { imported: 2, skipped: 1 },
+      assignments: { imported: 5, matched: 6 },
     };
   };
   component.loadCategories = async () => { categoryRefreshes += 1; };
@@ -96,7 +97,7 @@ test('library import refreshes the vault and reports the merge result', async ()
   assert.equal(promptRefreshes, 1);
   assert.equal(
     component.toastMsg,
-    'Imported 3 prompts, 2 categories, and 2 images; matched 4 prompts and 1 category; skipped 1 image.',
+    'Imported 3 prompts, 2 categories, and 2 images; added 5 category assignments; matched 4 prompts, 1 category, and 6 assignments; skipped 1 image.',
   );
   assert.equal(component.toastError, false);
   assert.equal(component.libraryImporting, false);

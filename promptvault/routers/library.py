@@ -263,6 +263,8 @@ def import_library(library: UploadFile = File(...)):
         prompts_matched = 0
         images_imported = 0
         images_skipped = 0
+        assignments_imported = 0
+        assignments_matched = 0
 
         try:
             with database.get_db() as conn:
@@ -321,14 +323,16 @@ def import_library(library: UploadFile = File(...)):
                         image_path = None
                         prompts_imported += 1
 
-                    conn.executemany(
-                        """INSERT OR IGNORE INTO prompt_categories
-                           (prompt_id, category_id) VALUES (?, ?)""",
-                        [
-                            (prompt_id, category_ids[category_id])
-                            for category_id in prompt["category_ids"]
-                        ],
-                    )
+                    for category_id in prompt["category_ids"]:
+                        cursor = conn.execute(
+                            """INSERT OR IGNORE INTO prompt_categories
+                               (prompt_id, category_id) VALUES (?, ?)""",
+                            (prompt_id, category_ids[category_id]),
+                        )
+                        if cursor.rowcount:
+                            assignments_imported += 1
+                        else:
+                            assignments_matched += 1
 
                     if prompt["image"] and image_path is None:
                         image_data = archive.read(prompt["image"])
@@ -355,4 +359,8 @@ def import_library(library: UploadFile = File(...)):
         },
         "prompts": {"imported": prompts_imported, "matched": prompts_matched},
         "images": {"imported": images_imported, "skipped": images_skipped},
+        "assignments": {
+            "imported": assignments_imported,
+            "matched": assignments_matched,
+        },
     }

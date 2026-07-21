@@ -8,7 +8,8 @@
   function importSummary(result) {
     return [
       `Imported ${countLabel(result.prompts.imported, 'prompt')}, ${countLabel(result.categories.imported, 'category', 'categories')}, and ${countLabel(result.images.imported, 'image')}`,
-      `matched ${countLabel(result.prompts.matched, 'prompt')} and ${countLabel(result.categories.matched, 'category', 'categories')}`,
+      `added ${countLabel(result.assignments.imported, 'category assignment')}`,
+      `matched ${countLabel(result.prompts.matched, 'prompt')}, ${countLabel(result.categories.matched, 'category', 'categories')}, and ${countLabel(result.assignments.matched, 'assignment')}`,
       `skipped ${countLabel(result.images.skipped, 'image')}.`,
     ].join('; ');
   }
