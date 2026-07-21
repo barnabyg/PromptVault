@@ -107,8 +107,11 @@ def list_prompts(
         params.append(category_id)
 
     if search:
-        conditions.append("p.text LIKE ? COLLATE NOCASE")
-        params.append(f"%{search}%")
+        conditions.append("p.text LIKE ? ESCAPE '\\' COLLATE NOCASE")
+        escaped_search = (
+            search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        params.append(f"%{escaped_search}%")
 
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     offset = (page - 1) * per_page

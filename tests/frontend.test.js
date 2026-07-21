@@ -93,3 +93,76 @@ test('edit modal preserves the prompt category selection', () => {
 
   assert.deepEqual(modal.categoryIds, [3, 4]);
 });
+
+test('prompt request parameters combine the active filters', () => {
+  const component = promptVault();
+  component.perPage = 12;
+  component.sortOrder = 'alpha';
+  component.searchQuery = '  portrait lighting  ';
+  component.activeFilter = window.PromptVaultState.categoryFilter(7);
+
+  const categoryParams = Object.fromEntries(component.buildParams(3));
+
+  assert.deepEqual(categoryParams, {
+    page: '3',
+    per_page: '12',
+    sort: 'alpha',
+    category_id: '7',
+    search: 'portrait lighting',
+  });
+
+  component.activeFilter = window.PromptVaultState.uncategorisedFilter();
+  component.searchQuery = '   ';
+  const uncategorisedParams = Object.fromEntries(component.buildParams(1));
+
+  assert.deepEqual(uncategorisedParams, {
+    page: '1',
+    per_page: '12',
+    sort: 'alpha',
+    uncategorised: 'true',
+  });
+});
+
+test('modal image selection enforces the server constraints', () => {
+  const component = promptVault();
+  component.acceptedImageTypes = ['image/png'];
+  component.maxImageBytes = 10;
+
+  component.setModalImage({ name: 'notes.txt', type: 'text/plain', size: 2 });
+  assert.equal(component.modal.error, 'Unsupported image type. Use JPEG, PNG, or WebP.');
+  assert.equal(component.modal.imageFile, null);
+
+  component.setModalImage({ name: 'large.png', type: 'image/png', size: 11 });
+  assert.equal(component.modal.error, 'Image exceeds 20 MB limit.');
+  assert.equal(component.modal.imageFile, null);
+
+  const accepted = { name: 'sample.png', type: 'image/png', size: 10 };
+  component.setModalImage(accepted);
+  assert.equal(component.modal.error, '');
+  assert.equal(component.modal.imageFile, accepted);
+  assert.equal(component.modal.imageLabel, 'sample.png');
+});
+
+test('new prompt save submits trimmed text and every selected category', async () => {
+  let submittedEntries = null;
+  window.promptVaultApi.createPrompt = async formData => {
+    submittedEntries = Array.from(formData.entries());
+  };
+  listPromptsHandler = async () => ({ total: 0, prompts: [] });
+
+  const component = promptVault();
+  component.modal.visible = true;
+  component.modal.text = '  cinematic landscape  ';
+  component.modal.categoryIds = [2, 4];
+
+  await component.saveModal();
+
+  assert.deepEqual(submittedEntries, [
+    ['text', 'cinematic landscape'],
+    ['category_ids', '2'],
+    ['category_ids', '4'],
+  ]);
+  assert.equal(component.modal.visible, false);
+  assert.equal(component.modal.loading, false);
+  assert.equal(component.modal.error, '');
+});
