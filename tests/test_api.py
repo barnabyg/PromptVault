@@ -175,6 +175,18 @@ class ApiTestCase(unittest.TestCase):
 
 
 class CategoryApiTest(ApiTestCase):
+    def test_new_categories_are_inserted_alphabetically(self):
+        for name in ("Bravo", "Alpha", "Charlie"):
+            response = self.client.post("/api/categories", json_body={"name": name})
+            self.assertEqual(response.status_code, 201)
+
+        categories = self.client.get("/api/categories").json()["categories"]
+
+        self.assertEqual(
+            [category["name"] for category in categories],
+            ["Alpha", "Bravo", "Charlie"],
+        )
+
     def test_category_names_are_normalised_and_unique_ignoring_case(self):
         created = self.client.post(
             "/api/categories", json_body={"name": "  Landscapes  "}

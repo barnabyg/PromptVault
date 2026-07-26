@@ -89,8 +89,15 @@ def create_category(body: CategoryCreate):
             sort_order = body.sort_order
             if sort_order is None:
                 sort_order = conn.execute(
-                    "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM categories"
+                    """SELECT COUNT(*) FROM categories
+                       WHERE name COLLATE NOCASE < ?""",
+                    (name,),
                 ).fetchone()[0]
+                conn.execute(
+                    "UPDATE categories SET sort_order=sort_order+1 "
+                    "WHERE sort_order >= ?",
+                    (sort_order,),
+                )
 
             cursor = conn.execute(
                 "INSERT INTO categories (name, color, sort_order) VALUES (?, ?, ?)",

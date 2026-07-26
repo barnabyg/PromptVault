@@ -150,7 +150,7 @@ def _build_manifest(conn) -> dict:
         for row in conn.execute(
             """SELECT id, name, color, sort_order
                FROM categories
-               ORDER BY sort_order, name COLLATE NOCASE, id"""
+               ORDER BY id"""
         )
     ]
     category_ids_by_prompt: dict[int, list[int]] = {}
