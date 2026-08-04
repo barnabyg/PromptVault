@@ -37,10 +37,10 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 cd promptvault
-python -m uvicorn main:app --host 127.0.0.1 --port 8080 --reload
+python -m uvicorn main:app --host 127.0.0.1 --port 43127 --reload
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). The database and image directory are created automatically on first start.
+Open [http://127.0.0.1:43127](http://127.0.0.1:43127). The database and image directory are created automatically on first start.
 
 PromptVault is designed as a single-user local application and has no authentication. Keep it bound to `127.0.0.1`; do not expose it directly to an untrusted network.
 
@@ -72,8 +72,8 @@ This directory is excluded from Git. The in-app export is the easiest portable b
 
 With the application running, interactive API documentation is available at:
 
-- [Swagger UI](http://127.0.0.1:8080/docs)
-- [ReDoc](http://127.0.0.1:8080/redoc)
+- [Swagger UI](http://127.0.0.1:43127/docs)
+- [ReDoc](http://127.0.0.1:43127/redoc)
 
 The API covers prompt, category, and library export/import operations under `/api`, while uploaded images are served from `/images`.
 

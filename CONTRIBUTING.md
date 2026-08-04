@@ -11,7 +11,7 @@ python -m pip install -r requirements-dev.txt
 python -m playwright install chromium
 ```
 
-Start the app, then confirm it loads at `http://127.0.0.1:8080` before making changes.
+Start the app, then confirm it loads at `http://127.0.0.1:43127` before making changes.
 
 The frontend is plain HTML, CSS, and JavaScript. Its Alpine.js runtime is vendored in the repository, so there is no package installation or bundling step.
 
