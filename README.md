@@ -27,25 +27,25 @@ From PowerShell in the repository root:
 ```powershell
 python --version
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 .\run.bat
 ```
 
-The reported Python version must be 3.11 or newer. These commands use the
-installed `python` executable directly and do not require the optional Windows
-`py` launcher.
+The reported Python version must be 3.11 or newer. These commands do not require
+the optional Windows `py` launcher.
 
 ### macOS or Linux
 
 ```bash
 python3 --version
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m uvicorn main:app --app-dir promptvault --host 127.0.0.1 --port 43127 --reload
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --app-dir promptvault --host 127.0.0.1 --port 43127 --reload
 ```
 
-The reported Python version must be 3.11 or newer. Activating the environment
-is optional because the commands invoke its interpreter explicitly.
+The reported Python version must be 3.11 or newer.
 
 Open [http://127.0.0.1:43127](http://127.0.0.1:43127). The database and image directory are created automatically on first start.
 
@@ -65,7 +65,8 @@ On Windows, rebuild a stale environment from PowerShell in the repository root:
 Remove-Item -Recurse -Force .venv
 python --version
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
 On macOS or Linux:
@@ -74,7 +75,8 @@ On macOS or Linux:
 rm -rf .venv
 python3 --version
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
 Confirm that the version is 3.11 or newer before creating the environment. Do
