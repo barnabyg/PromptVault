@@ -79,12 +79,23 @@
 
       try {
         if (this.modal.prompt) {
-          await api.updatePrompt(this.modal.prompt.id, {
+          let updatedPrompt = await api.updatePrompt(this.modal.prompt.id, {
             text: this.modal.text.trim(),
             category_ids: this.modal.categoryIds,
           });
           if (this.modal.imageFile) {
-            await api.updateImage(this.modal.prompt.id, this.modal.imageFile);
+            const updatedImage = await api.updateImage(
+              this.modal.prompt.id,
+              this.modal.imageFile,
+            );
+            updatedPrompt = { ...updatedPrompt, ...updatedImage };
+          }
+
+          const promptIndex = this.prompts.findIndex(
+            prompt => prompt.id === updatedPrompt.id,
+          );
+          if (promptIndex !== -1) {
+            this.prompts.splice(promptIndex, 1, updatedPrompt);
           }
         } else {
           const promptFormData = new FormData();
@@ -99,7 +110,11 @@
         }
 
         this.closeModal();
-        await Promise.all([this.loadCategories(), this.loadPrompts(true)]);
+        if (this.modal.prompt) {
+          await this.loadCategories();
+        } else {
+          await Promise.all([this.loadCategories(), this.loadPrompts(true)]);
+        }
       } catch (error) {
         this.modal.error = error.message;
       } finally {

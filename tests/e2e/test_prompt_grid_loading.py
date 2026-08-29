@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
@@ -57,6 +58,50 @@ class PromptGridLoadingBrowserTest(unittest.TestCase):
                 try:
                     self.wait_for_server(base_url, server, server_log)
                     self.run_filter_journey(base_url)
+                finally:
+                    server.terminate()
+                    try:
+                        server.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        server.kill()
+                        server.wait(timeout=5)
+
+    def test_editing_prompt_preserves_list_position(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            temporary_root = Path(temporary_directory)
+            application_directory = temporary_root / "promptvault"
+            shutil.copytree(
+                PROJECT_ROOT / "promptvault",
+                application_directory,
+                ignore=shutil.ignore_patterns("data", "__pycache__", "*.pyc"),
+            )
+
+            port = available_port()
+            base_url = f"http://127.0.0.1:{port}"
+            log_path = temporary_root / "server.log"
+            with log_path.open("w+", encoding="utf-8") as server_log:
+                server = subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-m",
+                        "uvicorn",
+                        "main:app",
+                        "--app-dir",
+                        str(application_directory),
+                        "--host",
+                        "127.0.0.1",
+                        "--port",
+                        str(port),
+                        "--log-level",
+                        "warning",
+                    ],
+                    cwd=temporary_root,
+                    stdout=server_log,
+                    stderr=subprocess.STDOUT,
+                )
+                try:
+                    self.wait_for_server(base_url, server, server_log)
+                    self.run_edit_journey(base_url)
                 finally:
                     server.terminate()
                     try:
@@ -118,6 +163,64 @@ class PromptGridLoadingBrowserTest(unittest.TestCase):
 
                 sidebar.get_by_text("All", exact=True).click()
                 expect(page.locator(".card")).to_have_count(27)
+            finally:
+                browser.close()
+
+    def run_edit_journey(self, base_url):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 720})
+                block_followup_prompt_loads = False
+
+                def handle_prompt_requests(route):
+                    query = parse_qs(urlparse(route.request.url).query)
+                    requested_page = query.get("page", ["1"])[0]
+                    if block_followup_prompt_loads and requested_page != "1":
+                        route.abort()
+                    else:
+                        route.continue_()
+
+                page.route("**/api/prompts?**", handle_prompt_requests)
+                for prompt_number in range(72):
+                    response = page.request.post(
+                        f"{base_url}/api/prompts",
+                        form={"text": f"Prompt {prompt_number:02d}"},
+                    )
+                    self.assertEqual(response.status, 201)
+
+                page.goto(base_url)
+                expect(page.locator(".card")).to_have_count(24)
+                for expected_count in (48, 72):
+                    page.locator("main").evaluate(
+                        "element => { element.scrollTop = element.scrollHeight; }"
+                    )
+                    expect(page.locator(".card")).to_have_count(expected_count)
+
+                edited_card = page.locator(".card").filter(has_text="Prompt 00")
+                edited_card.scroll_into_view_if_needed()
+                scroll_before_save = page.locator("main").evaluate(
+                    "element => element.scrollTop"
+                )
+                self.assertGreater(scroll_before_save, 0)
+
+                block_followup_prompt_loads = True
+                edited_card.get_by_title("Edit").click()
+                page.locator(".modal textarea").fill("Prompt 00 edited")
+                page.get_by_role("button", name="Save changes").click()
+
+                expect(
+                    page.locator(".card").filter(has_text="Prompt 00 edited")
+                ).to_be_visible()
+                scroll_after_save = page.locator("main").evaluate(
+                    "element => element.scrollTop"
+                )
+                self.assertAlmostEqual(
+                    scroll_after_save,
+                    scroll_before_save,
+                    delta=5,
+                    msg="Saving an edit should preserve the prompt list scroll position.",
+                )
             finally:
                 browser.close()
 

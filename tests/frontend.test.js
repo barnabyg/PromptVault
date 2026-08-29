@@ -219,3 +219,54 @@ test('new prompt save submits trimmed text and every selected category', async (
   assert.equal(component.modal.loading, false);
   assert.equal(component.modal.error, '');
 });
+
+test('editing a prompt updates its loaded card without resetting the list', async () => {
+  const originalPrompt = {
+    id: 9,
+    text: 'original text',
+    image_path: null,
+    image_url: null,
+    categories: [],
+  };
+  const updatedPrompt = {
+    ...originalPrompt,
+    text: 'edited text',
+    categories: [{ id: 4, name: 'Reference', color: '#123456' }],
+  };
+  let submittedChanges = null;
+  window.promptVaultApi.updatePrompt = async (id, changes) => {
+    assert.equal(id, originalPrompt.id);
+    submittedChanges = changes;
+    return updatedPrompt;
+  };
+
+  const component = promptVault();
+  component.prompts = [
+    { id: 10, text: 'another prompt' },
+    originalPrompt,
+  ];
+  component.modal.visible = true;
+  component.modal.prompt = originalPrompt;
+  component.modal.text = '  edited text  ';
+  component.modal.categoryIds = [4];
+  let categoryRefreshes = 0;
+  let promptRefreshes = 0;
+  component.loadCategories = async () => { categoryRefreshes += 1; };
+  component.loadPrompts = async () => { promptRefreshes += 1; };
+
+  await component.saveModal();
+
+  assert.deepEqual(submittedChanges, {
+    text: 'edited text',
+    category_ids: [4],
+  });
+  assert.deepEqual(component.prompts, [
+    { id: 10, text: 'another prompt' },
+    updatedPrompt,
+  ]);
+  assert.equal(categoryRefreshes, 1);
+  assert.equal(promptRefreshes, 0);
+  assert.equal(component.modal.visible, false);
+  assert.equal(component.modal.loading, false);
+  assert.equal(component.modal.error, '');
+});
