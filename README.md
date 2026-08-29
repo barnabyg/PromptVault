@@ -25,24 +25,61 @@ PromptVault is a small, self-hosted library for keeping image-generation prompts
 From PowerShell in the repository root:
 
 ```powershell
-py -3.11 -m venv .venv
+python --version
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\run.bat
 ```
 
+The reported Python version must be 3.11 or newer. These commands use the
+installed `python` executable directly and do not require the optional Windows
+`py` launcher.
+
 ### macOS or Linux
 
 ```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-cd promptvault
-python -m uvicorn main:app --host 127.0.0.1 --port 43127 --reload
+python3 --version
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m uvicorn main:app --app-dir promptvault --host 127.0.0.1 --port 43127 --reload
 ```
+
+The reported Python version must be 3.11 or newer. Activating the environment
+is optional because the commands invoke its interpreter explicitly.
 
 Open [http://127.0.0.1:43127](http://127.0.0.1:43127). The database and image directory are created automatically on first start.
 
 PromptVault is designed as a single-user local application and has no authentication. Keep it bound to `127.0.0.1`; do not expose it directly to an untrusted network.
+
+## Rebuilding the virtual environment
+
+A virtual environment records the absolute path of the Python installation
+that created it. It will stop working if that installation is removed or moved,
+which commonly happens when switching from Conda to a standalone Python
+installation. The environment contains installed packages only; PromptVault's
+application data is stored separately under `promptvault/data/`.
+
+On Windows, rebuild a stale environment from PowerShell in the repository root:
+
+```powershell
+Remove-Item -Recurse -Force .venv
+python --version
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+On macOS or Linux:
+
+```bash
+rm -rf .venv
+python3 --version
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Confirm that the version is 3.11 or newer before creating the environment. Do
+not copy or move `.venv` between machines or Python installations; recreate it
+from the requirements file instead.
 
 ## Using PromptVault
 

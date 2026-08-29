@@ -7,9 +7,20 @@ Thanks for helping improve PromptVault. This guide covers the local workflow; pr
 Follow the [README quick start](README.md#quick-start) to create a virtual environment. Contributors should install the development dependencies and browser runtime:
 
 ```powershell
-python -m pip install -r requirements-dev.txt
-python -m playwright install chromium
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
 ```
+
+On macOS or Linux, use:
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m playwright install chromium
+```
+
+Use the virtual environment's interpreter explicitly for project commands. This
+keeps development dependencies out of the global Python installation and avoids
+accidentally using a different active environment.
 
 Start the app, then confirm it loads at `http://127.0.0.1:43127` before making changes.
 
